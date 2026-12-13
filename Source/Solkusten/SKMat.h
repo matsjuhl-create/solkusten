@@ -1,0 +1,15 @@
+﻿// Solkustens material. Använder M_SK_* som skapas av Content/Python/init_unreal.py.
+// Saknas de används Unreals enkla grundmaterial istället.
+#pragma once
+
+#include "CoreMinimal.h"
+
+class UMaterialInstanceDynamic;
+
+namespace SKMat
+{
+	SOLKUSTEN_API UMaterialInstanceDynamic* Surface(UObject* Outer, const FLinearColor& Color, float Metallic = 0.f, float Roughness = 0.5f);
+	SOLKUSTEN_API UMaterialInstanceDynamic* Glow(UObject* Outer, const FLinearColor& Color, float Intensity = 10.f);
+	SOLKUSTEN_API UMaterialInstanceDynamic* Ground(UObject* Outer, const FLinearColor& A, const FLinearColor& B, float Roughness = 0.9f);
+	SOLKUSTEN_API UMaterialInstanceDynamic* Facade(UObject* Outer, const FLinearColor& Wall, const FLinearColor& Glass);
+}

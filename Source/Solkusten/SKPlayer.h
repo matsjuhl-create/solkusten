@@ -1,0 +1,83 @@
+﻿// SKPlayer: Bill. Går, joggar och springer med tröghet som i GTA, öppnar bildörren och sätter sig,
+// kliver ur, rånar butiker (håll R), köper och använder pistol.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "InputActionValue.h"
+#include "SKPlayer.generated.h"
+
+class USpringArmComponent;
+class UCameraComponent;
+class UStaticMeshComponent;
+class UPointLightComponent;
+class ASKCar;
+
+UENUM()
+enum class ESKPlayerState : uint8 { OnFoot, WalkToDoor, OpenDoor, GetIn, InCar, GetOut, Down };
+
+UCLASS()
+class SOLKUSTEN_API ASKPlayer : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ASKPlayer();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+	void BeginEnterCar(ASKCar* Car);
+	void BeginExitCar(ASKCar* Car);
+	void GetHitByCar(const FVector& Impulse);
+	void PlaceAt(const FVector& Where, float NewYaw);
+
+	ESKPlayerState GetState() const { return State; }
+	ASKCar* GetCar() const { return Car; }
+	ASKCar* FindNearbyCar(float Range) const;
+	bool IsWeaponOut() const { return bWeaponOut; }
+	bool IsAiming() const { return bAiming; }
+	bool IsRobbing() const { return bRobHeld; }
+	float GetHealth() const { return Health; }
+	void SetHealth(float H) { Health = H; }
+	void HolsterWeapon();
+
+	UPROPERTY(VisibleAnywhere) TObjectPtr<USpringArmComponent> Boom;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Pistol;
+	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> Flash;
+
+private:
+	void OnMove(const FInputActionValue& V);
+	void OnLook(const FInputActionValue& V);
+	void OnJump(const FInputActionValue& V);
+	void OnSprint(const FInputActionValue& V);
+	void OnSprintDone(const FInputActionValue& V);
+	void OnWalk(const FInputActionValue& V);
+	void OnWalkDone(const FInputActionValue& V);
+	void OnInteract(const FInputActionValue& V);
+	void OnRob(const FInputActionValue& V);
+	void OnRobDone(const FInputActionValue& V);
+	void OnPhone(const FInputActionValue& V);
+	void OnFire(const FInputActionValue& V);
+	void OnAim(const FInputActionValue& V);
+	void OnAimDone(const FInputActionValue& V);
+	void OnWeapon(const FInputActionValue& V);
+	void OnCamera(const FInputActionValue& V);
+
+	void UpdateSpeed();
+	void FinishGetIn();
+	void Recover();
+	bool CanAct() const { return State == ESKPlayerState::OnFoot; }
+
+	UPROPERTY() TObjectPtr<ASKCar> Car;
+	ESKPlayerState State = ESKPlayerState::OnFoot;
+	float StateTime = 0.f;
+	FVector EnterFrom = FVector::ZeroVector;
+	bool bSprint = false, bWalk = false, bAiming = false, bWeaponOut = false, bRobHeld = false;
+	float Health = 100.f;
+	float FireCooldown = 0.f;
+	float CamDist = 330.f;
+	int32 CamStep = 1;
+	FVector MeshOffset = FVector(0, 0, -96.f);
+};

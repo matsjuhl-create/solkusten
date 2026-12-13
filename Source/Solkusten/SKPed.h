@@ -1,0 +1,46 @@
+﻿// SKPed: människor i staden. Går på trottoaren, springer undan vid fara, ramlar omkull (utan blod)
+// när de blir påkörda och reser sig sedan med snurrande stjärnor. Kassapersonal står bakom disken.
+#pragma once
+
+#include "CoreMinimal.h"
+#include "GameFramework/Character.h"
+#include "SKPed.generated.h"
+
+class UStaticMeshComponent;
+
+UENUM()
+enum class ESKPedState : uint8 { Walk, Idle, Flee, Down, Dizzy, Clerk, Duck };
+
+UCLASS()
+class SOLKUSTEN_API ASKPed : public ACharacter
+{
+	GENERATED_BODY()
+
+public:
+	ASKPed();
+	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
+
+	void Randomize(int32 Seed);
+	void MakeClerk(float FacingYaw);
+	void Duck();
+	void KnockDown(const FVector& Impulse);
+	void Scare(const FVector& From);
+	bool IsDown() const { return State == ESKPedState::Down; }
+	bool IsClerk() const { return State == ESKPedState::Clerk || State == ESKPedState::Duck; }
+	float GetDownTime() const { return State == ESKPedState::Down ? StateTime : 0.f; }
+
+private:
+	void PickWalkTarget();
+	void GetUp();
+
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Stars;
+	ESKPedState State = ESKPedState::Walk;
+	float StateTime = 0.f;
+	FVector Target = FVector::ZeroVector;
+	FVector FleeFrom = FVector::ZeroVector;
+	float WalkSpeed = 150.f;
+	float IdleFor = 0.f;
+	float ClerkYaw = 0.f;
+	FVector MeshOffset = FVector(0, 0, -96.f);
+};
