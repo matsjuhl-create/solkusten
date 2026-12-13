@@ -174,7 +174,7 @@ void ASKGameMode::SpawnWorld()
 	Toast(TEXT("Välkommen till Palmviken, Bill! Tryck J för ett rånjobb. E = kliv in i bilen."), 8.f);
 
 	// Bakgrundsmusik och stadsljud
-	if (USoundBase* M = SKAudio::Get(TEXT("MUS_Palmviken"))) Music = UGameplayStatics::SpawnSound2D(this, M, 0.32f);
+	if (USoundBase* M = SKAudio::Get(TEXT("MUS_Palmviken"))) Music = UGameplayStatics::SpawnSound2D(this, M, 0.22f);
 	if (USoundBase* Cy = SKAudio::Get(TEXT("SFX_City"))) CityAmb = UGameplayStatics::SpawnSound2D(this, Cy, 0.35f);
 	if (USoundBase* Wv = SKAudio::Get(TEXT("SFX_Waves"))) WavesAmb = UGameplayStatics::SpawnSound2D(this, Wv, 0.01f);
 }
@@ -192,6 +192,7 @@ void ASKGameMode::Tick(float DeltaSeconds)
 	if (!bSpawned) return;
 
 	TickHeist(DeltaSeconds);
+	TickBigHeist(DeltaSeconds);
 	TickWanted(DeltaSeconds);
 	TickAudio(DeltaSeconds);
 	RecycleTimer -= DeltaSeconds;
@@ -415,7 +416,13 @@ void ASKGameMode::TickHeist(float Dt)
 			Loot += Amount;
 			SKAudio::Play2D(this, TEXT("SFX_Cash"), 0.8f);
 			Shop.RobbedAt = PlayTime;
-			if (JobShop == Here)
+			if (HeistStage == 3 && Here == HeistBank)
+			{
+				HeistStage = 4;
+				Loot += 15000;
+				Toast(FString::Printf(TEXT("VALVET ÄR TOMT! %d kr i väskan. Spring till flyktbilen och kör hem till villan!"), Amount + 15000), 7.f);
+			}
+			else if (JobShop == Here)
 			{
 				PendingBonus += JobBonus;
 				Toast(FString::Printf(TEXT("Jobbet klart! %d kr + bonus %d kr i väskan. Skaka av dig polisen!"), Amount, JobBonus), 6.f);
@@ -460,10 +467,9 @@ void ASKGameMode::UpdateHint()
 		if (FVector::Dist2D(Shop.Target, P) > 230.f) continue;
 		if (Shop.Type == ESKShopType::Guns)
 		{
-			static const int32 Price[] = { 0, 900, 1800, 3200 };
-			static const TCHAR* Name[] = { TEXT(""), TEXT("Kompakt"), TEXT("Standard"), TEXT("Tung") };
-			if (PistolLevel < 3) Hint = FString::Printf(TEXT("E: Köp pistol %s (%d kr)"), Name[PistolLevel + 1], Price[PistolLevel + 1]);
-			else Hint = TEXT("Du har redan den bästa pistolen. Q tar fram den.");
+			FSKGunOffer O;
+			if (NextGunOffer(O)) Hint = FString::Printf(TEXT("E: Köp %s (%d kr)"), O.Name, O.Price);
+			else Hint = TEXT("Du har alla vapen. Q byter vapen.");
 		}
 		else if (PlayTime - Shop.RobbedAt < 240.f) Hint = TEXT("Redan rånad – kom tillbaka senare");
 		else Hint = TEXT("Håll R: Råna");
@@ -529,29 +535,52 @@ bool ASKGameMode::TryShopInteract(ASKPlayer* Player)
 	for (const FSKShop& Shop : City->GetShops())
 	{
 		if (Shop.Type != ESKShopType::Guns || FVector::Dist2D(Shop.Target, P) > 230.f) continue;
-		static const int32 Price[] = { 0, 900, 1800, 3200 };
-		static const TCHAR* Name[] = { TEXT(""), TEXT("Kompakt"), TEXT("Standard"), TEXT("Tung") };
-		if (PistolLevel >= 3)
+		FSKGunOffer O;
+		if (!NextGunOffer(O))
 		{
-			Toast(TEXT("Du har redan alla pistoler."));
+			Toast(TEXT("Du har redan alla vapen."));
 		}
-		else if (Money < Price[PistolLevel + 1])
+		else if (Money < O.Price)
 		{
-			Toast(FString::Printf(TEXT("Du har inte råd. Pistolen kostar %d kr."), Price[PistolLevel + 1]));
+			Toast(FString::Printf(TEXT("Du har inte råd. %s kostar %d kr."), O.Name, O.Price));
 		}
 		else
 		{
-			++PistolLevel;
-			Money -= Price[PistolLevel];
-			Toast(FString::Printf(TEXT("Du köpte pistolen %s! Q tar fram den, höger mus siktar, vänster skjuter."), Name[PistolLevel]), 6.f);
+			Money -= O.Price;
+			if (O.Kind == 2) bHasSMG = true;
+			else if (O.Kind == 3) bHasShotgun = true;
+			else ++PistolLevel;
+			SKAudio::Play2D(this, TEXT("SFX_Cash"), 0.6f);
+			Toast(FString::Printf(TEXT("Du köpte %s! Q byter vapen, höger mus siktar, vänster skjuter."), O.Name), 6.f);
 		}
 		return true;
 	}
 	return false;
 }
 
+bool ASKGameMode::NextGunOffer(FSKGunOffer& Out) const
+{
+	// Ordningen man kan köpa vapnen i
+	if (PistolLevel < 1) { Out = { TEXT("pistolen Kompakt"), 900, 1 }; return true; }
+	if (!bHasSMG) { Out = { TEXT("kulsprutepistolen"), 2600, 2 }; return true; }
+	if (PistolLevel < 2) { Out = { TEXT("pistolen Standard"), 1800, 1 }; return true; }
+	if (!bHasShotgun) { Out = { TEXT("hagelgeväret"), 4200, 3 }; return true; }
+	if (PistolLevel < 3) { Out = { TEXT("pistolen Tung"), 3200, 1 }; return true; }
+	return false;
+}
+
 void ASKGameMode::PhoneJob()
 {
+	if (HeistStage > 0)
+	{
+		Toast(TEXT("Telefonen: Du är mitt i Storkuppen! Följ den lila pricken."), 4.f);
+		return;
+	}
+	if (PhoneCalls++ % 3 == 0)
+	{
+		StartBigHeist();
+		return;
+	}
 	TArray<FSKShop>& Shops = City->GetShops();
 	TArray<int32> Options;
 	for (int32 k = 0; k < Shops.Num(); ++k)
@@ -591,6 +620,12 @@ void ASKGameMode::PlayerKnockedOut()
 void ASKGameMode::TickAudio(float Dt)
 {
 	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	const bool bInCar = Cast<ASKCar>(Me) != nullptr;
+	if (bInCar != bWasInCar)
+	{
+		bWasInCar = bInCar;
+		UpdateRadio(bInCar);
+	}
 	if (WavesAmb && Me)
 	{
 		// Vågorna hörs när man närmar sig stranden
@@ -607,4 +642,142 @@ void ASKGameMode::TickAudio(float Dt)
 			Alarm = nullptr;
 		}
 	}
+}
+
+// ---------------------------------------------------------------- bilradio
+
+void ASKGameMode::NextRadio()
+{
+	Radio = (Radio + 1) % 4;
+	SKAudio::Play2D(this, TEXT("SFX_Radio"), 0.5f);
+	static const TCHAR* Names[] = { TEXT("Palmviken FM – hiphop"), TEXT("Kustradion – lugna beats"), TEXT("Natt-FM – snabba beats"), TEXT("Radion av") };
+	Toast(FString::Printf(TEXT("Radio: %s"), Names[Radio]), 2.5f);
+	UpdateRadio(true);
+}
+
+void ASKGameMode::UpdateRadio(bool bInCar)
+{
+	if (RadioAudio) { RadioAudio->Stop(); RadioAudio = nullptr; }
+	if (!bInCar)
+	{
+		// Till fots: lugn bakgrundsmusik
+		if (Music) Music->SetVolumeMultiplier(0.22f);
+		return;
+	}
+	if (Music) Music->SetVolumeMultiplier(0.f);
+	static const TCHAR* Tracks[] = { TEXT("MUS_Palmviken"), TEXT("MUS_Radio2"), TEXT("MUS_Radio3") };
+	if (Radio < 3)
+	{
+		if (USoundBase* T = SKAudio::Get(Tracks[Radio]))
+		{
+			RadioAudio = UGameplayStatics::SpawnSound2D(this, T, 0.45f, 1.f, FMath::FRandRange(0.f, 60.f));
+		}
+	}
+}
+
+// ---------------------------------------------------------------- Storkuppen
+
+void ASKGameMode::StartBigHeist()
+{
+	TArray<FSKShop>& Shops = City->GetShops();
+	TArray<int32> Banks;
+	for (int32 k = 0; k < Shops.Num(); ++k)
+	{
+		if (Shops[k].Type == ESKShopType::Bank && PlayTime - Shops[k].RobbedAt > 240.f) Banks.Add(k);
+	}
+	const TArray<FVector>& Spots = City->GetCurbSpots();
+	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Banks.Num() == 0 || Spots.Num() == 0 || !Me)
+	{
+		Toast(TEXT("Telefonen: Bankerna är stängda just nu. Ring senare."));
+		return;
+	}
+	HeistBank = Banks[FMath::RandRange(0, Banks.Num() - 1)];
+	// Flyktbilen står parkerad en bit bort, men inte för långt
+	const FVector P = Me->GetActorLocation();
+	int32 Best = 0;
+	float BestScore = TNumericLimits<float>::Max();
+	for (int32 k = 0; k < Spots.Num(); ++k)
+	{
+		const float D = FVector::Dist2D(Spots[k], P);
+		const float Score = FMath::Abs(D - 6000.f);
+		if (Score < BestScore) { BestScore = Score; Best = k; }
+	}
+	HeistCar = SpawnCar((int32)ESKCarModel::Sports, FLinearColor(0.05f, 0.05f, 0.06f), (int32)ESKCarMode::Parked, Spots[Best], City->GetCurbYaws()[Best]);
+	if (!HeistCar)
+	{
+		Toast(TEXT("Telefonen: Ingen flyktbil hittades. Ring igen."));
+		return;
+	}
+	HeistStage = 1;
+	SKAudio::Play2D(this, TEXT("SFX_Phone"), 0.7f);
+	Toast(FString::Printf(TEXT("STORKUPPEN: Stjäl den svarta flyktbilen, kör till %s och töm valvet. Lila prick på kartan."), *Shops[HeistBank].Name), 9.f);
+}
+
+void ASKGameMode::TickBigHeist(float Dt)
+{
+	if (HeistStage == 0) return;
+	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Me) return;
+	TArray<FSKShop>& Shops = City->GetShops();
+	if (!Shops.IsValidIndex(HeistBank)) { HeistStage = 0; return; }
+	const FSKShop& Bank = Shops[HeistBank];
+
+	if (HeistStage >= 1 && (!HeistCar || HeistCar->IsWrecked()) && HeistStage != 3)
+	{
+		HeistStage = 0;
+		Toast(TEXT("Flyktbilen är förstörd – Storkuppen misslyckades. Ring igen med J."), 6.f);
+		return;
+	}
+	switch (HeistStage)
+	{
+	case 1:
+		if (Me == HeistCar)
+		{
+			HeistStage = 2;
+			Toast(FString::Printf(TEXT("Bra! Kör till %s. Parkera nära ingången."), *Bank.Name), 6.f);
+		}
+		break;
+	case 2:
+		if (FVector::Dist2D(HeistCar->GetActorLocation(), Bank.Door) < 2500.f && Me != HeistCar)
+		{
+			HeistStage = 3;
+			Toast(TEXT("Gå in i banken och håll R vid disken för att tömma valvet."), 6.f);
+		}
+		break;
+	case 3:
+		break;
+	case 4:
+		if (Me == HeistCar && FVector::Dist2D(HeistCar->GetActorLocation(), City->GetHomeCarSpot()) < 1500.f)
+		{
+			if (Wanted > 0)
+			{
+				if (FMath::Fmod(PlayTime, 4.f) < Dt) Toast(TEXT("Polisen jagar dig fortfarande – skaka av dig dem innan du kör hem!"), 3.f);
+			}
+			else
+			{
+				Money += Loot + 20000;
+				Toast(FString::Printf(TEXT("STORKUPPEN KLAR! Du fick %d kr + 20000 kr i bonus. Snyggt, Bill!"), Loot), 9.f);
+				Loot = 0;
+				HeistStage = 0;
+				SKAudio::Play2D(this, TEXT("SFX_Cash"), 1.f);
+			}
+		}
+		break;
+	}
+}
+
+bool ASKGameMode::GetObjective(FString& Text, FVector& Where) const
+{
+	if (!City || HeistStage == 0) return false;
+	const TArray<FSKShop>& Shops = City->GetShops();
+	if (!Shops.IsValidIndex(HeistBank)) return false;
+	switch (HeistStage)
+	{
+	case 1: Text = TEXT("Storkuppen 1/4: Stjäl den svarta flyktbilen"); Where = HeistCar ? HeistCar->GetActorLocation() : FVector::ZeroVector; return true;
+	case 2: Text = FString::Printf(TEXT("Storkuppen 2/4: Kör till %s"), *Shops[HeistBank].Name); Where = Shops[HeistBank].Door; return true;
+	case 3: Text = TEXT("Storkuppen 3/4: Töm valvet (håll R)"); Where = Shops[HeistBank].Door; return true;
+	case 4: Text = TEXT("Storkuppen 4/4: Fly hem till villan i flyktbilen"); Where = (APawn*)UGameplayStatics::GetPlayerPawn(this, 0) == HeistCar ? City->GetHomeCarSpot() : (HeistCar ? HeistCar->GetActorLocation() : City->GetHomeCarSpot()); return true;
+	}
+	return false;
 }

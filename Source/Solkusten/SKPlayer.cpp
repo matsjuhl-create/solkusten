@@ -14,6 +14,7 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "Camera/CameraComponent.h"
 #include "Animation/AnimInstance.h"
+#include "Animation/AnimSequenceBase.h"
 #include "EnhancedInputComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
@@ -100,7 +101,7 @@ void ASKPlayer::BeginPlay()
 		Controller->SetControlRotation(GetActorRotation());
 	}
 	// Bill blir en riktig person (samma utseende varje gång)
-	Look = SKCrowd::Dress(this, 24072);
+	Look = SKCrowd::Dress(this, 24072, true);
 }
 
 void ASKPlayer::EndPlay(const EEndPlayReason::Type Reason)
@@ -127,6 +128,7 @@ void ASKPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(PC->Rob, ETriggerEvent::Completed, this, &ASKPlayer::OnRobDone);
 	EIC->BindAction(PC->Phone, ETriggerEvent::Started, this, &ASKPlayer::OnPhone);
 	EIC->BindAction(PC->Fire, ETriggerEvent::Started, this, &ASKPlayer::OnFire);
+	EIC->BindAction(PC->Fire, ETriggerEvent::Triggered, this, &ASKPlayer::OnFireHeld);
 	EIC->BindAction(PC->Aim, ETriggerEvent::Started, this, &ASKPlayer::OnAim);
 	EIC->BindAction(PC->Aim, ETriggerEvent::Completed, this, &ASKPlayer::OnAimDone);
 	EIC->BindAction(PC->Weapon, ETriggerEvent::Started, this, &ASKPlayer::OnWeapon);
@@ -196,18 +198,40 @@ void ASKPlayer::OnPhone(const FInputActionValue& V)
 void ASKPlayer::OnWeapon(const FInputActionValue& V)
 {
 	ASKGameMode* GM = SKGetGameMode(this);
-	if (!GM || GM->GetPistolLevel() <= 0)
+	if (!GM) return;
+	// Bläddra mellan vapnen man äger: händer -> pistol -> kulsprutepistol -> hagelgevär -> händer
+	const bool Owned[4] = { true, GM->GetPistolLevel() > 0, GM->HasSMG(), GM->HasShotgun() };
+	if (!Owned[1] && !Owned[2] && !Owned[3])
 	{
-		if (GM) GM->Toast(TEXT("Du har ingen pistol. Köp en i Kustens Vapen."));
+		GM->Toast(TEXT("Du har inga vapen. Köp i Kustens Vapen – eller slåss med vänster musknapp."));
 		return;
 	}
-	bWeaponOut = !bWeaponOut;
+	for (int32 k = 1; k <= 4; ++k)
+	{
+		const int32 Next = (Weapon + k) % 4;
+		if (Owned[Next]) { Weapon = Next; break; }
+	}
+	bWeaponOut = Weapon != 0;
+	ShowWeapon();
+	static const TCHAR* Names[] = { TEXT("Händerna"), TEXT("Pistol"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär") };
+	GM->Toast(Names[Weapon], 1.2f);
+}
+
+void ASKPlayer::ShowWeapon()
+{
 	Pistol->SetVisibility(bWeaponOut);
+	switch (Weapon)
+	{
+	case 2: Pistol->SetRelativeScale3D(FVector(0.34f, 0.05f, 0.13f)); Pistol->SetRelativeLocation(FVector(-2.f, 6.f, 0.f)); break;
+	case 3: Pistol->SetRelativeScale3D(FVector(0.8f, 0.05f, 0.08f)); Pistol->SetRelativeLocation(FVector(10.f, 6.f, 0.f)); break;
+	default: Pistol->SetRelativeScale3D(FVector(0.2f, 0.04f, 0.1f)); Pistol->SetRelativeLocation(FVector(-6.f, 4.f, 0.f)); break;
+	}
 }
 
 void ASKPlayer::HolsterWeapon()
 {
 	bWeaponOut = false;
+	Weapon = 0;
 	bAiming = false;
 	Pistol->SetVisibility(false);
 	UpdateSpeed();
@@ -228,33 +252,114 @@ void ASKPlayer::OnAimDone(const FInputActionValue& V)
 
 void ASKPlayer::OnFire(const FInputActionValue& V)
 {
-	if (!bWeaponOut || !CanAct() || FireCooldown > 0.f || !Controller) return;
+	if (!CanAct() || !Controller) return;
+	if (Weapon == 0) Punch();
+	else Shoot();
+}
+
+void ASKPlayer::OnFireHeld(const FInputActionValue& V)
+{
+	// Kulsprutepistolen skjuter så länge man håller in knappen
+	if (Weapon == 2 && CanAct() && Controller) Shoot();
+}
+
+void ASKPlayer::Shoot()
+{
+	if (!bWeaponOut || FireCooldown > 0.f) return;
 	ASKGameMode* GM = SKGetGameMode(this);
 	const int32 Level = GM ? GM->GetPistolLevel() : 1;
-	FireCooldown = Level >= 3 ? 0.45f : (Level == 2 ? 0.3f : 0.22f);
-	Flash->SetIntensity(30000.f);
-	SKAudio::PlayAt(this, TEXT("SFX_Shot"), GetActorLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f) * (Level >= 3 ? 0.85f : 1.f), 9000.f);
-
-	// Skottet går dit kameran siktar
-	const FVector Start = Camera->GetComponentLocation();
-	const FVector Dir = Controller->GetControlRotation().Vector();
-	FHitResult H;
-	FCollisionQueryParams Q(SCENE_QUERY_STAT(Shot), true, this);
-	if (GetWorld()->LineTraceSingleByChannel(H, Start, Start + Dir * 15000.f, ECC_Visibility, Q))
+	int32 Pellets = 1;
+	float Spread = 0.4f, Strength = 350.f;
+	const TCHAR* Sound = TEXT("SFX_Shot");
+	switch (Weapon)
 	{
-		if (ASKPed* Ped = Cast<ASKPed>(H.GetActor()))
+	case 2: FireCooldown = 0.09f; Spread = 1.8f; Strength = 260.f; Sound = TEXT("SFX_SMG"); break;
+	case 3: FireCooldown = 0.95f; Pellets = 7; Spread = 4.5f; Strength = 500.f; Sound = TEXT("SFX_Shotgun"); break;
+	default: FireCooldown = Level >= 3 ? 0.45f : (Level == 2 ? 0.3f : 0.22f); Strength = Level >= 3 ? 700.f : 350.f; break;
+	}
+	Flash->SetIntensity(30000.f);
+	SKAudio::PlayAt(this, Sound, GetActorLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f), 9000.f);
+	// Lite rekyl i kameran
+	AddControllerPitchInput(-(Weapon == 3 ? 1.2f : 0.25f));
+
+	const FVector Start = Camera->GetComponentLocation();
+	const FRotator Aim = Controller->GetControlRotation();
+	FCollisionQueryParams Q(SCENE_QUERY_STAT(Shot), true, this);
+	for (int32 p = 0; p < Pellets; ++p)
+	{
+		const FVector Dir = FMath::VRandCone(Aim.Vector(), FMath::DegreesToRadians(bAiming ? Spread * 0.5f : Spread));
+		FHitResult H;
+		if (GetWorld()->LineTraceSingleByChannel(H, Start, Start + Dir * 15000.f, ECC_Visibility, Q))
 		{
-			Ped->KnockDown(Dir * 300.f + FVector(0, 0, 120.f));
-		}
-		else if (ASKCar* C = Cast<ASKCar>(H.GetActor()))
-		{
-			C->ApplyImpact(H.ImpactPoint, Dir, Level >= 3 ? 700.f : 350.f);
+			if (ASKPed* Ped = Cast<ASKPed>(H.GetActor()))
+			{
+				Ped->KnockDown(Dir * (Weapon == 3 ? 500.f : 300.f) + FVector(0, 0, 120.f));
+			}
+			else if (ASKCar* C = Cast<ASKCar>(H.GetActor()))
+			{
+				C->ApplyImpact(H.ImpactPoint, Dir, Strength);
+			}
 		}
 	}
 	if (GM)
 	{
 		GM->ScarePedsNear(GetActorLocation(), 2500.f);
 		GM->AddWanted(1, TEXT("Skottlossning! Polisen är på väg."), true);
+	}
+}
+
+void ASKPlayer::Punch()
+{
+	if (FireCooldown > 0.f) return;
+	FireCooldown = 0.55f;
+	PunchCombo = (PunchCombo + 1) % 3;
+	static const TCHAR* Anims[] = {
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"),
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_02.MM_Attack_02"),
+		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_03.MM_Attack_03") };
+	if (UAnimSequenceBase* Seq = LoadObject<UAnimSequenceBase>(nullptr, Anims[PunchCombo], nullptr, LOAD_NoWarn | LOAD_Quiet))
+	{
+		if (UAnimInstance* AI = GetMesh()->GetAnimInstance())
+		{
+			AI->PlaySlotAnimationAsDynamicMontage(Seq, TEXT("DefaultSlot"), 0.08f, 0.15f, 1.25f);
+		}
+	}
+	// Vänd dig dit kameran tittar
+	if (Controller) SetActorRotation(FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f));
+	SKAudio::PlayAt(this, TEXT("SFX_Whoosh"), GetActorLocation(), 0.6f, FMath::FRandRange(0.9f, 1.1f), 1500.f);
+	PunchHitIn = 0.22f;
+}
+
+void ASKPlayer::DoPunchHit()
+{
+	const FVector Me = GetActorLocation();
+	const FVector Fwd = GetActorForwardVector();
+	bool bHit = false;
+	for (TActorIterator<ASKPed> It(GetWorld()); It; ++It)
+	{
+		ASKPed* Ped = *It;
+		if (Ped->IsDown()) continue;
+		const FVector To = Ped->GetActorLocation() - Me;
+		if (To.Size2D() < 170.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.3f)
+		{
+			Ped->KnockDown(Fwd * 380.f + FVector(0, 0, 220.f));
+			bHit = true;
+		}
+	}
+	for (TActorIterator<ASKCar> It(GetWorld()); It; ++It)
+	{
+		ASKCar* C = *It;
+		const FVector To = C->GetActorLocation() - Me;
+		if (To.Size2D() < 300.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.5f)
+		{
+			C->ApplyImpact(Me + Fwd * 80.f + FVector(0, 0, 0.f), Fwd, 120.f);
+			bHit = true;
+		}
+	}
+	if (bHit)
+	{
+		SKAudio::PlayAt(this, TEXT("SFX_Punch"), Me + Fwd * 100.f, 0.9f, FMath::FRandRange(0.9f, 1.1f), 2500.f);
+		if (ASKGameMode* GM = SKGetGameMode(this)) GM->AddWanted(1, TEXT("Slagsmål! Någon ringde polisen."), true);
 	}
 }
 
@@ -385,6 +490,11 @@ void ASKPlayer::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 	StateTime += DeltaSeconds;
 	FireCooldown -= DeltaSeconds;
+	if (PunchHitIn > 0.f)
+	{
+		PunchHitIn -= DeltaSeconds;
+		if (PunchHitIn <= 0.f) DoPunchHit();
+	}
 	Flash->SetIntensity(FMath::FInterpTo(Flash->Intensity, 0.f, DeltaSeconds, 30.f));
 
 	switch (State)

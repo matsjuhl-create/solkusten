@@ -9,5 +9,5 @@ class AActor;
 
 namespace SKCrowd
 {
-	SOLKUSTEN_API AActor* Dress(ACharacter* Character, int32 Seed);
+	SOLKUSTEN_API AActor* Dress(ACharacter* Character, int32 Seed, bool bWantMale = false);
 }

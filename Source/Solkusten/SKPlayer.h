@@ -37,6 +37,7 @@ public:
 	ASKCar* GetCar() const { return Car; }
 	ASKCar* FindNearbyCar(float Range) const;
 	bool IsWeaponOut() const { return bWeaponOut; }
+	int32 GetWeapon() const { return Weapon; }
 	bool IsAiming() const { return bAiming; }
 	bool IsRobbing() const { return bRobHeld; }
 	float GetHealth() const { return Health; }
@@ -61,6 +62,11 @@ private:
 	void OnRobDone(const FInputActionValue& V);
 	void OnPhone(const FInputActionValue& V);
 	void OnFire(const FInputActionValue& V);
+	void OnFireHeld(const FInputActionValue& V);
+	void Shoot();
+	void Punch();
+	void DoPunchHit();
+	void ShowWeapon();
 	void OnAim(const FInputActionValue& V);
 	void OnAimDone(const FInputActionValue& V);
 	void OnWeapon(const FInputActionValue& V);
@@ -80,6 +86,9 @@ private:
 	float Health = 100.f;
 	float FireCooldown = 0.f;
 	float StepTimer = 0.f;
+	int32 Weapon = 0;          // 0 inget, 1 pistol, 2 kulsprutepistol, 3 hagelgevär
+	int32 PunchCombo = 0;
+	float PunchHitIn = -1.f;
 	float CamDist = 330.f;
 	int32 CamStep = 1;
 	FVector MeshOffset = FVector(0, 0, -96.f);

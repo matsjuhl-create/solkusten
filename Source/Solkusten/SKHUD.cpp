@@ -132,6 +132,14 @@ void ASKHUD::DrawMinimap(float X, float Y, float Size)
 		Blip(Shops[GM->GetJobShop()].Door, FLinearColor(1.f, 0.9f, 0.f), Pulse, true);
 	}
 	Blip(City->GetHomeDoor(), FLinearColor::White, 5.f, true);
+	{
+		FString ObjText; FVector ObjAt;
+		if (GM->GetObjective(ObjText, ObjAt))
+		{
+			const float Pulse2 = 5.f + 2.f * FMath::Sin(GM->GetPlayTime() * 6.f);
+			Blip(ObjAt, FLinearColor(0.75f, 0.3f, 1.f), Pulse2, true);
+		}
+	}
 	const bool bFlash = FMath::Fmod(GM->GetPlayTime(), 0.5f) < 0.25f;
 	for (ASKCar* Cop : GM->GetPoliceCars())
 	{
@@ -177,6 +185,19 @@ void ASKHUD::DrawHUD()
 		const bool bOn = k < Wanted;
 		const FLinearColor Col = bOn ? (bBlink ? FLinearColor(1, 1, 1, 0.5f) : FLinearColor(1.f, 0.85f, 0.2f)) : FLinearColor(1, 1, 1, 0.18f);
 		DrawStar(W - (60.f + (4 - k) * 42.f) * U, 175.f * U, 15.f * U, Col);
+	}
+
+	// Uppdrag i Storkuppen
+	{
+		FString ObjText; FVector ObjAt;
+		if (GM->GetObjective(ObjText, ObjAt))
+		{
+			DrawShadowText(ObjText, W * 0.5f, 40.f * U, FLinearColor(0.85f, 0.6f, 1.f), 1.1f * U, true);
+			if (APawn* P0 = UGameplayStatics::GetPlayerPawn(this, 0))
+			{
+				DrawShadowText(FString::Printf(TEXT("%d m"), FMath::RoundToInt(FVector::Dist2D(P0->GetActorLocation(), ObjAt) / 100.f)), W * 0.5f, 75.f * U, FLinearColor(1, 1, 1, 0.8f), 0.8f * U, true);
+			}
+		}
 	}
 
 	// Karta nere till vänster

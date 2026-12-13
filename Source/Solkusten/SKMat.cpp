@@ -15,7 +15,7 @@ namespace
 		return Cache.Get();
 	}
 
-	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat, BuildingMat, PavingMat, AsphaltMat;
+	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat, BuildingMat, PavingMat, AsphaltMat, OceanMat, LeafMat;
 
 	UMaterialInstanceDynamic* FromFallback(UObject* Outer, const FLinearColor& Color)
 	{
@@ -97,7 +97,7 @@ UMaterialInstanceDynamic* SKMat::Building(UObject* Outer, const FLinearColor& Wa
 		D->SetScalarParameterValue(TEXT("WallRough"), WallRough);
 		D->SetScalarParameterValue(TEXT("StoreTop"), StoreTop);
 		D->SetScalarParameterValue(TEXT("NightGlow"), 0.f);
-		D->SetScalarParameterValue(TEXT("StoreGlow"), 0.3f);
+		D->SetScalarParameterValue(TEXT("StoreGlow"), 0.12f);
 		return D;
 	}
 	return Facade(Outer, Wall, Glass);
@@ -122,4 +122,25 @@ UMaterialInstanceDynamic* SKMat::Asphalt(UObject* Outer)
 		return UMaterialInstanceDynamic::Create(M, Outer);
 	}
 	return Ground(Outer, FLinearColor(0.025f, 0.026f, 0.03f), FLinearColor(0.018f, 0.019f, 0.021f), 0.78f);
+}
+
+UMaterialInstanceDynamic* SKMat::Ocean(UObject* Outer)
+{
+	if (UMaterialInterface* M = Get(OceanMat, TEXT("/Game/Solkusten/Materials/M_SK_Ocean.M_SK_Ocean")))
+	{
+		return UMaterialInstanceDynamic::Create(M, Outer);
+	}
+	return Surface(Outer, FLinearColor(0.01f, 0.1f, 0.18f), 0.2f, 0.04f);
+}
+
+UMaterialInstanceDynamic* SKMat::Leaf(UObject* Outer, const FLinearColor& A, const FLinearColor& B)
+{
+	if (UMaterialInterface* M = Get(LeafMat, TEXT("/Game/Solkusten/Materials/M_SK_Leaf.M_SK_Leaf")))
+	{
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
+		D->SetVectorParameterValue(TEXT("ColorA"), A);
+		D->SetVectorParameterValue(TEXT("ColorB"), B);
+		return D;
+	}
+	return Ground(Outer, A, B, 0.7f);
 }

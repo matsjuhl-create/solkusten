@@ -5,10 +5,11 @@ from scipy.signal import butter, sosfilt
 import os
 
 SR = 44100
-BPM = 88
+import sys
+BPM = float(sys.argv[1]) if len(sys.argv) > 1 else 88
 BEAT = 60 / BPM
 BAR = 4 * BEAT
-rng = np.random.default_rng(3)
+rng = np.random.default_rng(int(sys.argv[3]) if len(sys.argv) > 3 else 3)
 OUT = os.path.join(os.path.dirname(__file__), "out")
 
 
@@ -102,12 +103,12 @@ def lead(note, dur):
 
 
 # Ackord (Fm9, Dbmaj7, Bbm9, C7b9) – en takt var
-CHORDS = [
-    (41, [56, 60, 63, 67]),   # Fm9: Ab C Eb G
-    (37, [53, 56, 60, 65]),   # Dbmaj7: F Ab C F
-    (46, [53, 56, 61, 65]),   # Bbm9: F Ab Db F (+C)
-    (36, [52, 55, 58, 61]),   # C7b9: E G Bb Db
-]
+CHORD_SETS = {
+    "f": [(41, [56, 60, 63, 67]), (37, [53, 56, 60, 65]), (46, [53, 56, 61, 65]), (36, [52, 55, 58, 61])],
+    "a": [(45, [60, 64, 67, 71]), (41, [57, 60, 64, 67]), (43, [55, 59, 62, 66]), (40, [56, 59, 62, 64])],
+    "d": [(38, [53, 57, 60, 64]), (43, [53, 55, 59, 62]), (36, [52, 55, 59, 62]), (45, [52, 55, 57, 61])],
+}
+CHORDS = CHORD_SETS[sys.argv[4] if len(sys.argv) > 4 else "f"]
 # Melodi för A2 (F-moll pentatonik), (takt-offset i slag, ton, längd i slag)
 MELODY = [(0, 72, 1.5), (1.5, 75, 0.5), (2, 77, 1), (3, 75, 1),
           (4, 72, 2), (6, 70, 1), (7, 68, 1),
@@ -172,5 +173,5 @@ mix = np.tanh(mix / (np.max(np.abs(mix)) * 0.6)) * 0.85
 fade = int(2.5 * SR)
 mix[-fade:] *= np.linspace(1, 0, fade)[:, None]
 mix[: int(0.05 * SR)] *= np.linspace(0, 1, int(0.05 * SR))[:, None]
-wavfile.write(os.path.join(OUT, "MUS_Palmviken.wav"), SR, (mix * 32767).astype(np.int16))
+wavfile.write(os.path.join(OUT, (sys.argv[2] if len(sys.argv) > 2 else "MUS_Palmviken") + ".wav"), SR, (mix * 32767).astype(np.int16))
 print("längd", round(N / SR, 1), "s")

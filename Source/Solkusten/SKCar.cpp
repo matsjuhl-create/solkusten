@@ -565,6 +565,7 @@ void ASKCar::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
 	EIC->BindAction(PC->Handbrake, ETriggerEvent::Completed, this, &ASKCar::OnHandbrakeDone);
 	EIC->BindAction(PC->Interact, ETriggerEvent::Started, this, &ASKCar::OnExit);
 	EIC->BindAction(PC->Horn, ETriggerEvent::Started, this, &ASKCar::OnHorn);
+	EIC->BindAction(PC->Phone, ETriggerEvent::Started, this, &ASKCar::OnRadio);
 	EIC->BindAction(PC->CameraView, ETriggerEvent::Started, this, &ASKCar::OnCamera);
 }
 
@@ -594,6 +595,11 @@ void ASKCar::OnExit(const FInputActionValue& V)
 	{
 		Driver->BeginExitCar(this);
 	}
+}
+
+void ASKCar::OnRadio(const FInputActionValue& V)
+{
+	if (ASKGameMode* GM = SKGetGameMode(this)) GM->NextRadio();
 }
 
 void ASKCar::OnHorn(const FInputActionValue& V)

@@ -252,14 +252,22 @@ void ASKCity::BuildLotBuilding(float X, float Y, float W, float D, float H, int3
 
 void ASKCity::BuildTree(const FVector& At, float Scale)
 {
-	const float H = 380.f * Scale;
-	AddInst(Trunks, At + FVector(0, 0, H * 0.5f), FVector(26.f, 26.f, H) * FVector(Scale, Scale, 1.f));
-	const int32 N = 3;
+	// Stam som delar sig, och en krona av många olika stora lövklumpar
+	const float H = 330.f * Scale;
+	AddInst(Trunks, At + FVector(0, 0, H * 0.5f), FVector(24.f, 24.f, H) * FVector(Scale, Scale, 1.f));
+	for (int32 b = 0; b < 3; ++b)
+	{
+		const FVector Dir = FRotator(Rand.FRandRange(25.f, 40.f), b * 120.f + Rand.FRandRange(-20.f, 20.f), 0.f).RotateVector(FVector::UpVector);
+		AddInst(Trunks, At + FVector(0, 0, H) + Dir * 80.f * Scale, FVector(12.f, 12.f, 170.f) * Scale, FRotationMatrix::MakeFromZ(Dir).Rotator());
+	}
+	const int32 N = Rand.RandRange(8, 12);
 	for (int32 k = 0; k < N; ++k)
 	{
-		const FVector Off(Rand.FRandRange(-70.f, 70.f), Rand.FRandRange(-70.f, 70.f), H + Rand.FRandRange(40.f, 160.f));
-		const float R = Rand.FRandRange(220.f, 320.f) * Scale;
-		AddInst(TreeCrowns, At + Off * Scale, FVector(R, R, R * 0.85f), FRotator(0, Rand.FRandRange(0.f, 360.f), 0));
+		const float A = Rand.FRandRange(0.f, 2.f * PI);
+		const float Rr = Rand.FRandRange(0.f, 150.f);
+		const FVector Off(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, H + Rand.FRandRange(60.f, 300.f) - Rr * 0.4f);
+		const float R = Rand.FRandRange(130.f, 220.f) * Scale;
+		AddInst(TreeCrowns, At + Off * Scale, FVector(R, R, R * Rand.FRandRange(0.7f, 0.95f)), FRotator(Rand.FRandRange(-20.f, 20.f), Rand.FRandRange(0.f, 360.f), 0));
 	}
 }
 

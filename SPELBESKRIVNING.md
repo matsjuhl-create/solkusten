@@ -106,9 +106,9 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 | E | bil, dörrar, köpa |
 | R (håll) | råna |
 | Mellanslag | hoppa / handbroms |
-| Q | ta fram vapen |
-| Höger / vänster mus | sikta / skjut |
-| J | telefonen: rånjobb |
+| Q | byt vapen (händer, pistol, kulsprutepistol, hagelgevär) |
+| Höger / vänster mus | sikta / skjut eller slå |
+| J | telefonen: rånjobb och Storkuppen. I bilen byter J radiokanal |
 | V | byt kamera |
 
 ## Plan framåt
@@ -117,3 +117,9 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 3. **Större kupper** i flera steg med flyktbilar.
 4. **Mer liv:** väder, bilradio, motorcyklar och båtar.
 5. **Prestanda och polering:** laddning i bakgrunden, LOD och optimering för 60 bilder per sekund.
+
+### Klart i december 2026
+- **Grafik:** DirectX 12 med SM6, Nanite och virtuella skuggor är på. Havet har rörliga vågor. Palmerna har böjda stammar och 13 blad. Träden har fylligare kronor och lövmaterial som släpper igenom ljus. Solen ger ljusstrålar.
+- **Strid:** utan vapen slår Bill med vänster musknapp (tre olika slag). I vapenaffären finns nu även kulsprutepistol och hagelgevär. Q byter mellan vapnen du äger.
+- **Storkuppen:** en kupp i fyra steg. Stjäl den svarta flyktbilen, kör till banken, töm valvet och fly hem till villan. Uppdraget visas överst på skärmen och som en lila prick på kartan.
+- **Bilradio:** J i bilen byter mellan tre kanaler eller stänger av radion.

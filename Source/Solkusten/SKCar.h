@@ -106,6 +106,7 @@ private:
 	void OnHandbrakeDone(const FInputActionValue& V);
 	void OnExit(const FInputActionValue& V);
 	void OnHorn(const FInputActionValue& V);
+	void OnRadio(const FInputActionValue& V);
 	void OnCamera(const FInputActionValue& V);
 
 	// AI-hjälp

@@ -40,6 +40,10 @@ ASKCity::ASKCity()
 	Sun->SetAtmosphereSunLight(true);
 	Sun->SetAtmosphereSunLightIndex(0);
 	Sun->ForwardShadingPriority = 1;
+	Sun->bEnableLightShaftBloom = true;
+	Sun->BloomScale = 0.15f;
+	Sun->BloomThreshold = 4.f;
+	Sun->SetVolumetricScatteringIntensity(1.6f);
 	Sun->SetDynamicShadowCascades(4);
 	Sun->SetDynamicShadowDistanceMovableLight(25000.f);
 
@@ -82,7 +86,10 @@ ASKCity::ASKCity()
 	P.bOverride_ColorGain = true;               P.ColorGain = FVector4(1.04f, 1.f, 0.95f, 1.f);
 	P.bOverride_VignetteIntensity = true;       P.VignetteIntensity = 0.35f;
 	P.bOverride_SceneFringeIntensity = true;    P.SceneFringeIntensity = 0.25f;
-	P.bOverride_AutoExposureBias = true;        P.AutoExposureBias = 0.4f;
+	P.bOverride_AutoExposureBias = true;        P.AutoExposureBias = 0.6f;
+	// Ögat anpassar sig inte för mycket: kvällar blir mörka istället för vitt överexponerade
+	P.bOverride_AutoExposureMinBrightness = true; P.AutoExposureMinBrightness = 0.5f;
+	P.bOverride_AutoExposureMaxBrightness = true; P.AutoExposureMaxBrightness = 14.f;
 	P.bOverride_AmbientOcclusionIntensity = true; P.AmbientOcclusionIntensity = 0.6f;
 	P.bOverride_MotionBlurAmount = true;        P.MotionBlurAmount = 0.35f;
 
@@ -183,7 +190,7 @@ void ASKCity::BeginPlay()
 	Roofs = MakeHISM(Cube, SKMat::Surface(this, Hex(0x77746E), 0.f, 0.9f), true);
 	RoofStuff = MakeHISM(Cube, SKMat::Surface(this, Hex(0xA4A7AA), 0.6f, 0.45f), true);
 	Trunks = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x8A6E4E), 0.f, 0.95f), true);
-	Leaves = MakeHISM(Cone, SKMat::Surface(this, Hex(0x3E7A28), 0.f, 0.7f), false);
+	Leaves = MakeHISM(Cone, SKMat::Leaf(this, Hex(0x22481A), Hex(0x4A6222)), false);
 	Poles = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x3A3D40), 0.7f, 0.4f), true);
 	LampMat = SKMat::Glow(this, Hex(0xFFD9A0), 0.5f);
 	LampHeads = MakeHISM(Cube, LampMat, false, false);
@@ -200,7 +207,7 @@ void ASKCity::BeginPlay()
 	Bins = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1F3B2B), 0.4f, 0.6f), true);
 	Benches = MakeHISM(Cube, SKMat::Surface(this, Hex(0x7A5234), 0.f, 0.8f), true);
 	ShelterGlass = MakeHISM(Cube, SKMat::Surface(this, Hex(0x9EC4D0), 0.6f, 0.05f), true, false);
-	TreeCrowns = MakeHISM(Sphere, SKMat::Ground(this, Hex(0x3F7A2A), Hex(0x2E5E1E), 0.9f), false);
+	TreeCrowns = MakeHISM(Sphere, SKMat::Leaf(this, Hex(0x1B3812), Hex(0x33521C)), false);
 	Manholes = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1A1A1C), 0.7f, 0.5f), false, false);
 	{
 		const FLinearColor AwnC[] = { Hex(0xC0392B), Hex(0x1F6F8B), Hex(0x2E8B57), Hex(0xF2C14E), Hex(0x2C2C2C), Hex(0xE67E9A) };
@@ -627,7 +634,7 @@ void ASKCity::BuildBeach()
 	// Strandkant som sluttar ner i vattnet
 	AddBox(FVector(X1 + 1500.f, YE * 0.5f, -120.f), FVector(4000.f, YE + 30000.f, 200.f), Sand, true, FRotator(-2.5f, 0, 0));
 	// Havet
-	AddBox(FVector(X1 + 60000.f, YE * 0.5f, -45.f), FVector(120000.f, YE + 200000.f, 10.f), SKMat::Surface(this, Hex(0x0E5A78), 0.2f, 0.04f), false);
+	AddBox(FVector(X1 + 60000.f, YE * 0.5f, -45.f), FVector(120000.f, YE + 200000.f, 10.f), SKMat::Ocean(this), false);
 	// Strandpromenad
 	AddInst(Concrete, FVector(X0 + 500.f, YE * 0.5f, Curb * 0.5f), FVector(1000.f, YE + 2 * RW, Curb));
 
@@ -660,30 +667,42 @@ void ASKCity::BuildBeach()
 
 void ASKCity::BuildPalm(const FVector& At, float Scale)
 {
-	const float H = 900.f * Scale;
-	const float Lean = Rand.FRandRange(-6.f, 6.f);
-	const FRotator TiltR(Lean, Rand.FRandRange(0.f, 360.f), 0.f);
-	const FVector Up = TiltR.RotateVector(FVector::UpVector);
-	// Stammen i tre bitar som smalnar av
-	for (int32 s = 0; s < 3; ++s)
+	// Stammen böjer sig lite i sex bitar som smalnar av
+	const float H = 900.f * Scale * Rand.FRandRange(0.9f, 1.15f);
+	const float Yaw = Rand.FRandRange(0.f, 360.f);
+	const float Bend = Rand.FRandRange(2.f, 11.f);
+	FVector P = At;
+	FVector Up = FVector::UpVector;
+	const int32 Seg = 6;
+	for (int32 s = 0; s < Seg; ++s)
 	{
-		const float W = (38.f - s * 7.f) * Scale;
-		const FVector C = At + Up * (H * (s + 0.5f) / 3.f);
-		AddInst(Trunks, C, FVector(W, W, H / 3.f + 10.f), FRotator(FRotationMatrix::MakeFromZ(Up).Rotator()));
+		const float T = (s + 0.5f) / Seg;
+		Up = FRotator(Bend * T, Yaw, 0.f).RotateVector(FVector::UpVector);
+		const float Len = H / Seg;
+		const float W = FMath::Lerp(42.f, 26.f, T) * Scale;
+		AddInst(Trunks, P + Up * Len * 0.5f, FVector(W, W, Len + 8.f), FRotationMatrix::MakeFromZ(Up).Rotator());
+		AddInst(Trunks, P + Up * Len, FVector(W * 1.12f, W * 1.12f, 6.f), FRotationMatrix::MakeFromZ(Up).Rotator());   // ringar på stammen
+		P += Up * Len;
 	}
-	const FVector Top = At + Up * H;
-	// Palmblad
-	const int32 N = 8;
+	const FVector Top = P;
+	AddInst(Trunks, Top + FVector(0, 0, 10.f), FVector(55.f, 55.f, 50.f) * Scale);
+
+	// Palmblad: två varv, varje blad går först utåt och böjer sedan ner
 	const float Yaw0 = Rand.FRandRange(0.f, 360.f);
-	for (int32 k = 0; k < N; ++k)
+	for (int32 k = 0; k < 13; ++k)
 	{
-		const float Yaw = Yaw0 + k * 360.f / N;
-		const FVector Out = FRotator(0, Yaw, 0).Vector();
-		const FVector Dir = (Out + FVector(0, 0, -0.35f)).GetSafeNormal();
-		const FRotator R = FRotationMatrix::MakeFromZX(Dir, FVector::UpVector).Rotator();
-		AddInst(Leaves, Top + Out * 230.f * Scale - FVector(0, 0, 40.f * Scale), FVector(80.f * Scale, 18.f * Scale, 480.f * Scale), R);
+		const bool bInner = k >= 8;
+		const float LeafYaw = Yaw0 + k * (bInner ? 72.f : 45.f) + (bInner ? 20.f : 0.f);
+		const FVector Out = FRotator(0, LeafYaw, 0).Vector();
+		const float Rise = bInner ? 0.55f : Rand.FRandRange(0.05f, 0.25f);
+		const float L1 = (bInner ? 180.f : 230.f) * Scale;
+		const float L2 = (bInner ? 170.f : 260.f) * Scale;
+		const FVector D1 = (Out + FVector(0, 0, Rise)).GetSafeNormal();
+		const FVector D2 = (Out + FVector(0, 0, Rise - Rand.FRandRange(0.7f, 1.1f))).GetSafeNormal();
+		const FVector Mid = Top + D1 * L1;
+		AddInst(Leaves, Top + D1 * L1 * 0.5f, FVector(70.f * Scale, 10.f * Scale, L1 + 20.f), FRotationMatrix::MakeFromZX(D1, FVector::UpVector).Rotator());
+		AddInst(Leaves, Mid + D2 * L2 * 0.5f, FVector(62.f * Scale, 8.f * Scale, L2), FRotationMatrix::MakeFromZX(D2, FVector::UpVector).Rotator());
 	}
-	AddInst(Trunks, Top, FVector(45.f, 45.f, 40.f) * Scale);
 }
 
 void ASKCity::BuildStreetLamps()
@@ -881,6 +900,8 @@ void ASKCity::UpdateSky(float DeltaSeconds)
 	for (UMaterialInstanceDynamic* M : BuildingMats)
 	{
 		M->SetScalarParameterValue(TEXT("NightGlow"), Night * 0.3f);
+		// Skyltfönstren: svagt på dagen, lagom på kvällen (DX12 + Lumen förstärker ljuset)
+		M->SetScalarParameterValue(TEXT("StoreGlow"), FMath::Lerp(0.12f, 0.06f, Night));
 	}
 	if (CrownMat) CrownMat->SetScalarParameterValue(TEXT("Intensity"), FMath::Lerp(1.f, 6.f, Night));
 	for (UMaterialInstanceDynamic* M : NightGlowMats)
@@ -888,7 +909,7 @@ void ASKCity::UpdateSky(float DeltaSeconds)
 		M->SetScalarParameterValue(TEXT("Intensity"), FMath::Lerp(2.f, 6.f, Night));
 	}
 	LampMat->SetScalarParameterValue(TEXT("Intensity"), Night > 0.3f ? 12.f * Night : 0.3f);
-	PostProcess->Settings.AutoExposureBias = FMath::Lerp(0.4f, 0.6f, Night);
+	PostProcess->Settings.AutoExposureBias = FMath::Lerp(0.6f, 0.4f, Night);
 }
 
 void ASKCity::UpdateLampLights()

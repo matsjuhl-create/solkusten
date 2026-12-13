@@ -16,4 +16,6 @@ namespace SKMat
 		float WinW, float WinH, float GlassMetal, float GlassRough, float WallRough, float StoreTop);
 	SOLKUSTEN_API UMaterialInstanceDynamic* Paving(UObject* Outer, const FLinearColor& Color, float Tile = 60.f);
 	SOLKUSTEN_API UMaterialInstanceDynamic* Asphalt(UObject* Outer);
+	SOLKUSTEN_API UMaterialInstanceDynamic* Ocean(UObject* Outer);
+	SOLKUSTEN_API UMaterialInstanceDynamic* Leaf(UObject* Outer, const FLinearColor& A, const FLinearColor& B);
 }

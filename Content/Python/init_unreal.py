@@ -348,7 +348,7 @@ return lerp(1.0, 1.45, patch) * (1 - crack);
 
 
 AUDIO = "/Game/Solkusten/Audio"
-LOOPING = ("SFX_Engine", "SFX_Siren", "SFX_Alarm", "SFX_City", "SFX_Waves", "SFX_Skid", "MUS_Palmviken")
+LOOPING = ("SFX_Engine", "SFX_Siren", "SFX_Alarm", "SFX_City", "SFX_Waves", "SFX_Skid", "MUS_Palmviken", "MUS_Radio2", "MUS_Radio3")
 
 
 def import_audio():
@@ -425,6 +425,68 @@ def prewarm_assets():
         f.write("%d modeller förberedda\n" % done)
     _log("Klart: %d modeller förberedda" % done)
 
+
+def make_ocean():
+    """Hav med rörliga vågor, solreflexer och turkost vatten nära stranden."""
+    name = "M_SK_Ocean"
+    mat = _new_material(name)
+    if not mat:
+        return
+    deep = _vec(mat, "Deep", unreal.LinearColor(0.004, 0.03, 0.06, 1), -900, -300)
+    shallow = _vec(mat, "Shallow", unreal.LinearColor(0.02, 0.22, 0.24, 1), -900, -150)
+    wp = _expr(mat, unreal.MaterialExpressionWorldPosition, -1300, 200)
+    tm = _expr(mat, unreal.MaterialExpressionTime, -1300, 350)
+    code = """
+float2 p = P.xy * 0.001;
+float t = T;
+float2 g = float2(0, 0);
+g += float2(0.8, 0.6) * cos(dot(p, float2(0.8, 0.6)) * 9.0 + t * 1.3) * 0.35;
+g += float2(-0.5, 0.86) * cos(dot(p, float2(-0.5, 0.86)) * 17.0 + t * 1.9) * 0.2;
+g += float2(0.97, -0.25) * cos(dot(p, float2(0.97, -0.25)) * 31.0 + t * 2.7) * 0.12;
+g += float2(0.3, 0.95) * cos(dot(p, float2(0.3, 0.95)) * 63.0 + t * 3.9) * 0.06;
+return normalize(float3(-g.x, -g.y, 1.0));
+"""
+    nrm = _custom(mat, code, [("P", wp), ("T", tm)], -700, 300, unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+    fres = _expr(mat, unreal.MaterialExpressionFresnel, -700, 0)
+    _link(nrm, "", fres, "Normal")
+    base = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -400, -200)
+    _link(shallow, "", base, "A")
+    _link(deep, "", base, "B")
+    _link(fres, "", base, "Alpha")
+    MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(nrm, "", unreal.MaterialProperty.MP_NORMAL)
+    MEL.connect_material_property(_const(mat, 0.04, -400, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(_const(mat, 0.8, -400, 200), "", unreal.MaterialProperty.MP_SPECULAR)
+    _finish(mat, name)
+
+
+def make_foliage():
+    """Löv och palmblad: två gröna toner, ljus som lyser igenom och lite vax-glans."""
+    name = "M_SK_Leaf"
+    mat = _new_material(name)
+    if not mat:
+        return
+    try:
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+        mat.set_editor_property("two_sided", True)
+    except Exception:
+        pass
+    a = _vec(mat, "ColorA", unreal.LinearColor(0.10, 0.25, 0.05, 1), -900, -300)
+    b = _vec(mat, "ColorB", unreal.LinearColor(0.20, 0.35, 0.06, 1), -900, -150)
+    n = _expr(mat, unreal.MaterialExpressionNoise, -1200, 0, scale=0.02, levels=3, output_min=0.0, output_max=1.0)
+    col = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -500, -200)
+    _link(a, "", col, "A")
+    _link(b, "", col, "B")
+    _link(n, "", col, "Alpha")
+    sss = _op(mat, unreal.MaterialExpressionMultiply, col, _const(mat, 0.8, -700, 200), -400, 150)
+    MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(_const(mat, 0.55, -400, 50), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    try:
+        MEL.connect_material_property(sss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    except Exception:
+        pass
+    _finish(mat, name)
+
 def make_map():
     """En tom bana – spelet bygger hela staden med kod när det startar."""
     path = "/Game/Maps/Palmviken"
@@ -443,7 +505,7 @@ for old in ("M_SK_Building", "M_SK_Paving", "M_SK_Asphalt"):
     if EAL.does_asset_exist(PATH + "/" + old):
         EAL.delete_asset(PATH + "/" + old)
 
-for maker in (make_surface, make_glow, make_ground, make_facade, make_building, make_paving, make_asphalt, import_audio, make_map, prewarm_assets):
+for maker in (make_surface, make_glow, make_ground, make_facade, make_building, make_paving, make_asphalt, make_ocean, make_foliage, import_audio, make_map, prewarm_assets):
     try:
         maker()
     except Exception as e:
