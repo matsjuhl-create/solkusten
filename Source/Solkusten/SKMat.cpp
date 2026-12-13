@@ -15,7 +15,7 @@ namespace
 		return Cache.Get();
 	}
 
-	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat;
+	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat, BuildingMat, PavingMat, AsphaltMat;
 
 	UMaterialInstanceDynamic* FromFallback(UObject* Outer, const FLinearColor& Color)
 	{
@@ -78,4 +78,48 @@ UMaterialInstanceDynamic* SKMat::Facade(UObject* Outer, const FLinearColor& Wall
 		return D;
 	}
 	return Surface(Outer, Wall, 0.f, 0.7f);
+}
+
+UMaterialInstanceDynamic* SKMat::Building(UObject* Outer, const FLinearColor& Wall, const FLinearColor& Glass, float Bay, float Floor,
+	float WinW, float WinH, float GlassMetal, float GlassRough, float WallRough, float StoreTop)
+{
+	if (UMaterialInterface* M = Get(BuildingMat, TEXT("/Game/Solkusten/Materials/M_SK_Bldg.M_SK_Bldg")))
+	{
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
+		D->SetVectorParameterValue(TEXT("WallColor"), Wall);
+		D->SetVectorParameterValue(TEXT("GlassColor"), Glass);
+		D->SetScalarParameterValue(TEXT("Bay"), Bay);
+		D->SetScalarParameterValue(TEXT("Floor"), Floor);
+		D->SetScalarParameterValue(TEXT("WinW"), WinW);
+		D->SetScalarParameterValue(TEXT("WinH"), WinH);
+		D->SetScalarParameterValue(TEXT("GlassMetal"), GlassMetal);
+		D->SetScalarParameterValue(TEXT("GlassRough"), GlassRough);
+		D->SetScalarParameterValue(TEXT("WallRough"), WallRough);
+		D->SetScalarParameterValue(TEXT("StoreTop"), StoreTop);
+		D->SetScalarParameterValue(TEXT("NightGlow"), 0.f);
+		D->SetScalarParameterValue(TEXT("StoreGlow"), 0.3f);
+		return D;
+	}
+	return Facade(Outer, Wall, Glass);
+}
+
+UMaterialInstanceDynamic* SKMat::Paving(UObject* Outer, const FLinearColor& Color, float Tile)
+{
+	if (UMaterialInterface* M = Get(PavingMat, TEXT("/Game/Solkusten/Materials/M_SK_Pave.M_SK_Pave")))
+	{
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
+		D->SetVectorParameterValue(TEXT("Color"), Color);
+		D->SetScalarParameterValue(TEXT("Tile"), Tile);
+		return D;
+	}
+	return Ground(Outer, Color, Color * 0.9f, 0.85f);
+}
+
+UMaterialInstanceDynamic* SKMat::Asphalt(UObject* Outer)
+{
+	if (UMaterialInterface* M = Get(AsphaltMat, TEXT("/Game/Solkusten/Materials/M_SK_Road.M_SK_Road")))
+	{
+		return UMaterialInstanceDynamic::Create(M, Outer);
+	}
+	return Ground(Outer, FLinearColor(0.025f, 0.026f, 0.03f), FLinearColor(0.018f, 0.019f, 0.021f), 0.78f);
 }

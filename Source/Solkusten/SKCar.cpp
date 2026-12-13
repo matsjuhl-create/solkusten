@@ -5,6 +5,8 @@
 #include "SKPed.h"
 #include "SKGameMode.h"
 #include "SKPlayerController.h"
+#include "SKAudio.h"
+#include "Components/AudioComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/SpotLightComponent.h"
@@ -143,15 +145,21 @@ void ASKCar::Setup(ESKCarModel InModel, const FLinearColor& Paint, ESKCarMode In
 	case ESKCarModel::Pickup: Len = 530.f; Wid = 200.f; Height = 175.f; Belt = 112.f; Ride = 28.f; WheelR = 41.f; WheelBase = 320.f; break;
 	default:                  Len = 470.f; Wid = 186.f; Height = 143.f; Belt = 92.f; Ride = 17.f; WheelR = 34.f; WheelBase = 280.f; break;
 	}
+	PaintMat = SKMat::Surface(this, PaintColor, 0.45f, 0.3f);
+	GlassMat = SKMat::Surface(this, FLinearColor(0.01f, 0.012f, 0.016f), 0.15f, 0.06f);
+	// Riktiga bilar från Epics City Sample Vehicles om de finns, annars kroppen vi bygger själva
+	bReal = SetupRealMesh();
 	const float HalfZ = (Height - Ride) * 0.5f;
 	Box->SetBoxExtent(FVector(Len * 0.5f, Wid * 0.5f, HalfZ));
 	Visual->SetRelativeLocation(FVector(0, 0, -(Ride + HalfZ)));
-
-	PaintMat = SKMat::Surface(this, PaintColor, 0.45f, 0.3f);
-	GlassMat = SKMat::Surface(this, FLinearColor(0.01f, 0.012f, 0.016f), 0.15f, 0.06f);
-	BuildBody();
-	AddWheels();
-	AddDetails();
+	if (!bReal)
+	{
+		BuildBody();
+		AddWheels();
+		AddDetails();
+	}
+	EngineAudio = SKAudio::MakeLoop(this, Box, TEXT("SFX_Engine"), 3500.f);
+	SkidAudio = SKAudio::MakeLoop(this, Box, TEXT("SFX_Skid"), 3000.f);
 	SetMode(InMode);
 	Yaw = GetActorRotation().Yaw;
 }
@@ -460,10 +468,11 @@ void ASKCar::SetMode(ESKCarMode InMode)
 	if (Mode == ESKCarMode::Police && !bPolice)
 	{
 		bPolice = true;
+		if (BodyMesh) BodyMesh->SetCustomPrimitiveDataFloat(0, 7.f);
 		UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube"));
 		SirenRed = SKMat::Glow(this, FLinearColor(1.f, 0.05f, 0.05f), 2.f);
 		SirenBlue = SKMat::Glow(this, FLinearColor(0.05f, 0.2f, 1.f), 2.f);
-		const float RoofZ = ProfileTop(0.5f) + 6.f;
+		const float RoofZ = bReal ? Height + 4.f : ProfileTop(0.5f) + 6.f;
 		for (int32 k = 0; k < 2; ++k)
 		{
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
@@ -482,13 +491,14 @@ void ASKCar::SetMode(ESKCarMode InMode)
 			UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
 			C->SetStaticMesh(Cube);
 			C->SetupAttachment(Visual);
-			C->SetRelativeLocation(FVector(0, Sd * (Wid * 0.5f + 0.5f), Belt - 22.f));
+			C->SetRelativeLocation(FVector(0, Sd * (Wid * 0.5f + 0.5f), bReal ? Height * 0.42f : Belt - 22.f));
 			C->SetRelativeScale3D(FVector(Len * 0.8f, 2.f, 16.f) / 100.f);
 			C->SetMaterial(0, Stripe);
 			C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 			C->RegisterComponent();
 		}
 		SirenLight->SetRelativeLocation(FVector(0, 0, RoofZ + 30.f));
+		SirenAudio = SKAudio::MakeLoop(this, Box, TEXT("SFX_Siren"), 9000.f);
 	}
 	if (Mode == ESKCarMode::Traffic || Mode == ESKCarMode::Police) bHasDriver = true;
 }
@@ -589,6 +599,7 @@ void ASKCar::OnExit(const FInputActionValue& V)
 void ASKCar::OnHorn(const FInputActionValue& V)
 {
 	HornTime = 0.6f;
+	SKAudio::PlayAt(this, TEXT("SFX_Horn"), GetActorLocation(), 0.8f, 1.f, 5000.f);
 	if (ASKGameMode* GM = SKGetGameMode(this)) GM->ScarePedsNear(GetActorLocation() + GetActorForwardVector() * 600.f, 1200.f);
 }
 
@@ -633,7 +644,12 @@ void ASKCar::SnapToRoad()
 void ASKCar::SetDoorOpen(int32 Side, bool bOpen)
 {
 	const int32 K = Side < 0 ? 0 : 1;
-	DoorTarget[K] = bOpen ? 68.f : 0.f;
+	const float Want = bOpen ? 68.f : 0.f;
+	if (DoorTarget[K] != Want)
+	{
+		SKAudio::PlayAt(this, bOpen ? TEXT("SFX_DoorOpen") : TEXT("SFX_DoorClose"), GetActorLocation(), 0.8f, FMath::FRandRange(0.95f, 1.05f), 1500.f);
+	}
+	DoorTarget[K] = Want;
 }
 
 FVector ASKCar::GetDoorStandPoint(int32 Side) const
@@ -657,6 +673,7 @@ void ASKCar::Tick(float DeltaSeconds)
 	const float Dt = FMath::Min(DeltaSeconds, 0.05f);
 	Time += Dt;
 	LastImpact -= Dt;
+	CrashCooldown -= Dt;
 	HornTime -= Dt;
 
 	if (IsWrecked())
@@ -888,7 +905,7 @@ void ASKCar::TickAI(float Dt)
 	// Trafikljus
 	if (C)
 	{
-		const float StopAlong = NodeAlong - RoadDir * (SW + 80.f);
+		const float StopAlong = NodeAlong - RoadDir * (StopLine + 30.f);
 		const float DStop = (StopAlong - AlongOf(Pos)) * RoadDir - Len * 0.5f;
 		const int32 Light = C->LightState(bNSRoad);
 		if (Light != 0 && DStop > -40.f && DStop < 3500.f)
@@ -970,6 +987,7 @@ void ASKCar::TickVisuals(float Dt)
 	APawn* P = UGameplayStatics::GetPlayerPawn(this, 0);
 	const float DistToPlayer = P ? FVector::Dist2D(P->GetActorLocation(), GetActorLocation()) : 0.f;
 	const bool bSpot = bLightsOn && (Mode == ESKCarMode::Player || DistToPlayer < 5000.f);
+	TickAudio(Dt, DistToPlayer);
 	HeadLight->SetIntensity(bSpot ? 22000.f : 0.f);
 
 	if (bPolice)
@@ -1016,6 +1034,11 @@ void ASKCar::TickVisuals(float Dt)
 void ASKCar::ApplyImpact(const FVector& WorldPoint, const FVector& WorldDir, float Strength)
 {
 	if (LastImpact > 0.f && Strength < 900.f) return;
+	if (Strength > 250.f && CrashCooldown <= 0.f)
+	{
+		CrashCooldown = 0.5f;
+		SKAudio::PlayAt(this, TEXT("SFX_Crash"), WorldPoint, FMath::Clamp(Strength / 1500.f, 0.3f, 1.f), FMath::FRandRange(0.9f, 1.1f), 4500.f);
+	}
 	LastImpact = 0.25f;
 	Health -= Strength * 0.018f;
 
@@ -1050,4 +1073,159 @@ void ASKCar::ApplyImpact(const FVector& WorldPoint, const FVector& WorldDir, flo
 		PaintMat->SetScalarParameterValue(TEXT("Roughness"), 0.9f);
 		PaintMat->SetScalarParameterValue(TEXT("Metallic"), 0.1f);
 	}
+}
+
+void ASKCar::TickAudio(float Dt, float DistToPlayer)
+{
+	const bool bPlayer = Mode == ESKCarMode::Player;
+	const bool bRunning = !IsWrecked() && (bPlayer || Mode == ESKCarMode::Police || (Mode == ESKCarMode::Traffic && bHasDriver));
+	const bool bNear = bPlayer || DistToPlayer < 3500.f;
+	if (EngineAudio)
+	{
+		if (bRunning && bNear && !EngineAudio->IsPlaying()) EngineAudio->Play(FMath::FRand());
+		if ((!bRunning || !bNear) && EngineAudio->IsPlaying()) EngineAudio->Stop();
+		if (EngineAudio->IsPlaying())
+		{
+			// Växlar: varvtalet stiger och faller när bilen växlar upp
+			const float G = FMath::Abs(Speed) / 1150.f;
+			const float Gear = FMath::Min(FMath::FloorToFloat(G), 4.f);
+			const float Rpm = Gear >= 4.f ? FMath::Min(G - 4.f, 1.5f) : G - Gear;
+			const float Pitch = 0.75f + Rpm * 0.75f + Gear * 0.08f + FMath::Abs(Throttle) * 0.1f;
+			EngineAudio->SetPitchMultiplier(FMath::Clamp(Pitch, 0.5f, 2.4f));
+			EngineAudio->SetVolumeMultiplier((bPlayer ? 0.55f : 0.3f) * (0.55f + 0.45f * FMath::Abs(Throttle)));
+		}
+	}
+	if (SkidAudio)
+	{
+		const bool bSkid = bNear && FMath::Abs(SideVel) > 350.f && FMath::Abs(Speed) > 500.f;
+		if (bSkid && !SkidAudio->IsPlaying()) SkidAudio->Play();
+		if (!bSkid && SkidAudio->IsPlaying()) SkidAudio->Stop();
+		if (bSkid) SkidAudio->SetVolumeMultiplier(FMath::Clamp(FMath::Abs(SideVel) / 1400.f, 0.2f, 0.8f));
+	}
+	if (SirenAudio)
+	{
+		const bool bSiren = Mode == ESKCarMode::Police && !IsWrecked();
+		if (bSiren && !SirenAudio->IsPlaying()) SirenAudio->Play(FMath::FRand() * 3.f);
+		if (!bSiren && SirenAudio->IsPlaying()) SirenAudio->Stop();
+	}
+}
+
+bool ASKCar::SetupRealMesh()
+{
+	struct FPack { const TCHAR* Folder; const TCHAR* Tag; };
+	static const FPack Cars[] = {
+		{ TEXT("vehicle02_Car"), TEXT("vehCar_vehicle02") }, { TEXT("vehicle03_Car"), TEXT("vehCar_vehicle03") },
+		{ TEXT("vehicle06_Car"), TEXT("vehCar_vehicle06") }, { TEXT("vehicle13_Car"), TEXT("vehCar_vehicle13") } };
+	static const FPack Sports[] = { { TEXT("vehicle05_Car"), TEXT("vehCar_vehicle05") }, { TEXT("vehicle03_Car"), TEXT("vehCar_vehicle03") } };
+	static const FPack Vans[] = { { TEXT("vehicle01_Van"), TEXT("vehVan_vehicle01") } };
+	static const FPack Trucks[] = { { TEXT("vehicle04_Truck"), TEXT("vehTruck_vehicle04") } };
+
+	const FPack* P = nullptr;
+	switch (Model)
+	{
+	case ESKCarModel::Sports: P = &Sports[FMath::RandRange(0, 1)]; break;
+	case ESKCarModel::SUV: P = &Vans[0]; break;
+	case ESKCarModel::Pickup: P = &Trucks[0]; break;
+	default: P = &Cars[FMath::RandRange(0, 3)]; break;
+	}
+	auto LoadSM = [P](const FString& Name)
+	{
+		const FString Path = FString::Printf(TEXT("/Game/CitySampleVehicles/%s/Mesh/%s.%s"), P->Folder, *Name, *Name);
+		return LoadObject<UStaticMesh>(nullptr, *Path, nullptr, LOAD_NoWarn | LOAD_Quiet);
+	};
+	UStaticMesh* BodySM = LoadSM(FString::Printf(TEXT("SM_%s_No_Wheel"), P->Tag));
+	static const TCHAR* WheelNames[] = { TEXT("Front_L"), TEXT("Front_R"), TEXT("Rear_L"), TEXT("Rear_R") };
+	UStaticMesh* WheelSM[4];
+	for (int32 k = 0; k < 4; ++k)
+	{
+		WheelSM[k] = LoadSM(FString::Printf(TEXT("SM_Wheel_%s_%s"), WheelNames[k], P->Tag));
+		if (!WheelSM[k]) return false;
+	}
+	if (!BodySM) return false;
+
+	// Mått från modellerna
+	const FBox B = BodySM->GetBoundingBox();
+	FBox W[4];
+	float GroundZ = 1e9f;
+	bool bPivotsAtOrigin = true;
+	for (int32 k = 0; k < 4; ++k)
+	{
+		W[k] = WheelSM[k]->GetBoundingBox();
+		GroundZ = FMath::Min(GroundZ, W[k].Min.Z);
+		if (W[k].GetCenter().Size2D() < 20.f) bPivotsAtOrigin = false;
+	}
+	if (!bPivotsAtOrigin) GroundZ = B.Min.Z - 15.f;
+	const FVector BC = B.GetCenter();
+	Len = B.GetSize().X;
+	Wid = B.GetSize().Y;
+	Height = B.Max.Z - GroundZ;
+	WheelR = W[0].GetSize().Z * 0.5f;
+	Ride = FMath::Clamp(B.Min.Z - GroundZ, 8.f, 45.f);
+	const FVector Shift(-BC.X, -BC.Y, -GroundZ);
+
+	BodyMesh = NewObject<UStaticMeshComponent>(this);
+	BodyMesh->SetStaticMesh(BodySM);
+	BodyMesh->SetupAttachment(Visual);
+	BodyMesh->SetRelativeLocation(Shift);
+	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BodyMesh->RegisterComponent();
+	ColorIndex = bPolice ? 7 : FMath::RandRange(0, 7);
+	BodyMesh->SetCustomPrimitiveDataFloat(0, (float)ColorIndex);
+
+	float FrontX = Len * 0.32f, RearX = -Len * 0.3f;
+	for (int32 k = 0; k < 4; ++k)
+	{
+		const bool bFront = k < 2;
+		const float Side = (k % 2 == 0) ? -1.f : 1.f;
+		FVector Ctr = W[k].GetCenter();
+		USceneComponent* SteerC = NewObject<USceneComponent>(this);
+		SteerC->SetupAttachment(Visual);
+		if (bPivotsAtOrigin)
+		{
+			SteerC->SetRelativeLocation(Ctr + Shift);
+			if (bFront) FrontX = Ctr.X - BC.X; else RearX = Ctr.X - BC.X;
+		}
+		else
+		{
+			SteerC->SetRelativeLocation(FVector(bFront ? FrontX : RearX, Side * (Wid * 0.5f - W[k].GetSize().Y * 0.5f), WheelR));
+			Ctr = FVector::ZeroVector;
+		}
+		SteerC->RegisterComponent();
+		USceneComponent* SpinC = NewObject<USceneComponent>(this);
+		SpinC->SetupAttachment(SteerC);
+		SpinC->RegisterComponent();
+		UStaticMeshComponent* WM = NewObject<UStaticMeshComponent>(this);
+		WM->SetStaticMesh(WheelSM[k]);
+		WM->SetupAttachment(SpinC);
+		WM->SetRelativeLocation(-Ctr);
+		WM->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		WM->RegisterComponent();
+		WheelSteer.Add(SteerC);
+		WheelSpin.Add(SpinC);
+	}
+	WheelBase = FMath::Max(FrontX - RearX, 150.f);
+
+	HeadLight->SetRelativeLocation(FVector(Len * 0.5f + 10.f, 0, Height * 0.45f));
+	HeadLight->SetRelativeRotation(FRotator(-6.f, 0, 0));
+
+	// Eld när bilen är nästan förstörd
+	UStaticMesh* Cone = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cone.Cone"));
+	UMaterialInterface* FireM = SKMat::Glow(this, FLinearColor(1.f, 0.35f, 0.05f), 12.f);
+	for (int32 k = 0; k < 4; ++k)
+	{
+		UStaticMeshComponent* F = NewObject<UStaticMeshComponent>(this);
+		F->SetStaticMesh(Cone);
+		F->SetupAttachment(Visual);
+		F->SetRelativeLocation(FVector(Len * 0.3f + (k - 1.5f) * 18.f, (k % 2 ? 20.f : -20.f), Height * 0.75f + 20.f));
+		F->SetRelativeScale3D(FVector(0.35f, 0.35f, 0.6f));
+		F->SetMaterial(0, FireM);
+		F->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		F->SetCastShadow(false);
+		F->SetVisibility(false);
+		F->RegisterComponent();
+		SmokePuffs.Add(F);
+	}
+	FireLight->SetRelativeLocation(FVector(Len * 0.3f, 0, Height + 40.f));
+	Body->SetVisibility(false);
+	return true;
 }

@@ -11,6 +11,7 @@ class ASKCar;
 class ASKPed;
 class ASKPlayer;
 class ASKGameMode;
+class UAudioComponent;
 
 SOLKUSTEN_API ASKCity* SKGetCity(UWorld* World);
 SOLKUSTEN_API ASKGameMode* SKGetGameMode(const UObject* Context);
@@ -67,6 +68,12 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASKCar>> Police;
 	UPROPERTY() TArray<TObjectPtr<ASKPed>> Peds;
 	UPROPERTY() TArray<TObjectPtr<ASKPed>> Clerks;
+	UPROPERTY() TObjectPtr<UAudioComponent> Music;
+	UPROPERTY() TObjectPtr<UAudioComponent> CityAmb;
+	UPROPERTY() TObjectPtr<UAudioComponent> WavesAmb;
+	UPROPERTY() TObjectPtr<UAudioComponent> Alarm;
+	float AlarmTime = 0.f;
+	void TickAudio(float Dt);
 
 	bool bSpawned = false;
 	int32 Money = 2500;

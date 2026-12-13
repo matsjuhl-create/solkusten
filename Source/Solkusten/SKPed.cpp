@@ -2,6 +2,7 @@
 #include "SKCity.h"
 #include "SKMat.h"
 #include "SKGameMode.h"
+#include "SKCrowd.h"
 #include "AIController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -80,10 +81,17 @@ void ASKPed::Randomize(int32 Seed)
 	const int32 N = GetMesh()->GetNumMaterials();
 	if (N >= 1) GetMesh()->SetMaterial(0, SKMat::Surface(this, Tops[R.RandRange(0, 7)], 0.f, 0.75f));
 	if (N >= 2) GetMesh()->SetMaterial(1, SKMat::Surface(this, Bottoms[R.RandRange(0, 4)], 0.f, 0.8f));
-	const float Sc = R.FRandRange(0.94f, 1.06f);
+	Look = SKCrowd::Dress(this, Seed * 7919 + 13);
+	const float Sc = R.FRandRange(0.96f, 1.04f);
 	SetActorScale3D(FVector(Sc));
 	WalkSpeed = R.FRandRange(125.f, 175.f);
 	GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+}
+
+void ASKPed::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Look) Look->Destroy();
+	Super::EndPlay(Reason);
 }
 
 void ASKPed::MakeClerk(float FacingYaw)

@@ -11,3 +11,7 @@ DerivedDataCache/
 *.sdf
 *.VC.db
 *.VC.opendb
+
+# Epics gratis Fab-paket är för stora för GitHub – lägg till dem via Epic Games Launcher (se README)
+Content/CitySampleVehicles/
+Content/CitySampleCrowd/

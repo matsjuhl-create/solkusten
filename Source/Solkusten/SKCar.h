@@ -15,6 +15,7 @@ class UCameraComponent;
 class USpotLightComponent;
 class UPointLightComponent;
 class UMaterialInstanceDynamic;
+class UAudioComponent;
 class ASKCity;
 class ASKPlayer;
 
@@ -72,6 +73,9 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<USpotLightComponent> HeadLight;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> SirenLight;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> FireLight;
+	UPROPERTY() TObjectPtr<UAudioComponent> EngineAudio;
+	UPROPERTY() TObjectPtr<UAudioComponent> SirenAudio;
+	UPROPERTY() TObjectPtr<UAudioComponent> SkidAudio;
 
 private:
 	// Kaross
@@ -81,6 +85,10 @@ private:
 	float CabinFactor(float T) const;
 	void AddWheels();
 	void AddDetails();
+	bool SetupRealMesh();
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> BodyMesh;
+	bool bReal = false;
+	int32 ColorIndex = 0;
 
 	// Körning
 	void TickDrive(float Dt);
@@ -152,6 +160,8 @@ private:
 	float HornTime = 0.f;
 	float Time = 0.f;
 	float LastLook = -100.f;
+	float CrashCooldown = 0.f;
+	void TickAudio(float Dt, float DistToPlayer);
 
 	// AI
 	bool bNSRoad = true;

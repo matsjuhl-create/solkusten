@@ -5,6 +5,8 @@
 #include "SKPlayer.h"
 #include "SKPlayerController.h"
 #include "SKHUD.h"
+#include "SKAudio.h"
+#include "Components/AudioComponent.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/GameplayStatics.h"
@@ -153,7 +155,7 @@ void ASKGameMode::SpawnWorld()
 	}
 
 	// Folk på trottoarerna
-	for (int32 k = 0; k < 34; ++k)
+	for (int32 k = 0; k < 18; ++k)
 	{
 		FVector P;
 		if (City->RandomSidewalkPoint(Start, 800.f, 11000.f, P))
@@ -170,6 +172,11 @@ void ASKGameMode::SpawnWorld()
 	}
 
 	Toast(TEXT("Välkommen till Palmviken, Bill! Tryck J för ett rånjobb. E = kliv in i bilen."), 8.f);
+
+	// Bakgrundsmusik och stadsljud
+	if (USoundBase* M = SKAudio::Get(TEXT("MUS_Palmviken"))) Music = UGameplayStatics::SpawnSound2D(this, M, 0.32f);
+	if (USoundBase* Cy = SKAudio::Get(TEXT("SFX_City"))) CityAmb = UGameplayStatics::SpawnSound2D(this, Cy, 0.35f);
+	if (USoundBase* Wv = SKAudio::Get(TEXT("SFX_Waves"))) WavesAmb = UGameplayStatics::SpawnSound2D(this, Wv, 0.01f);
 }
 
 // ---------------------------------------------------------------- tick
@@ -186,6 +193,7 @@ void ASKGameMode::Tick(float DeltaSeconds)
 
 	TickHeist(DeltaSeconds);
 	TickWanted(DeltaSeconds);
+	TickAudio(DeltaSeconds);
 	RecycleTimer -= DeltaSeconds;
 	if (RecycleTimer <= 0.f)
 	{
@@ -242,7 +250,7 @@ void ASKGameMode::TickRecycle(float Dt)
 			Peds.RemoveAt(k);
 		}
 	}
-	while (Peds.Num() < 34)
+	while (Peds.Num() < 18)
 	{
 		FVector At;
 		if (!City->RandomSidewalkPoint(P, 4000.f, 11000.f, At)) break;
@@ -384,6 +392,10 @@ void ASKGameMode::TickHeist(float Dt)
 			RobShop = Here;
 			RobProgress = 0.f;
 			if (Clerks.IsValidIndex(Here) && Clerks[Here]) Clerks[Here]->Duck();
+			if (Alarm) Alarm->Stop();
+			Alarm = UGameplayStatics::SpawnSoundAtLocation(this, SKAudio::Get(TEXT("SFX_Alarm")), Shop.Door + FVector(0, 0, 350.f),
+				FRotator::ZeroRotator, 0.55f, 1.f, 0.f, SKAudio::Falloff(7000.f));
+			AlarmTime = 35.f;
 			const int32 Stars = Shop.Type == ESKShopType::Bank ? 3 : (Shop.Type == ESKShopType::Jeweler ? 2 : 1);
 			AddWanted(Stars, TEXT("LARMET GÅR! Håll R tills väskan är full."), true);
 			ScarePedsNear(P, 2500.f);
@@ -401,6 +413,7 @@ void ASKGameMode::TickHeist(float Dt)
 			default: Amount = FMath::RandRange(700, 1600); break;
 			}
 			Loot += Amount;
+			SKAudio::Play2D(this, TEXT("SFX_Cash"), 0.8f);
 			Shop.RobbedAt = PlayTime;
 			if (JobShop == Here)
 			{
@@ -553,6 +566,7 @@ void ASKGameMode::PhoneJob()
 		return;
 	}
 	JobShop = Options[FMath::RandRange(0, Options.Num() - 1)];
+	SKAudio::Play2D(this, TEXT("SFX_Phone"), 0.7f);
 	const FSKShop& Sh = Shops[JobShop];
 	JobBonus = Sh.Type == ESKShopType::Bank ? 10000 : (Sh.Type == ESKShopType::Jeweler ? 5000 : 1500);
 	const TCHAR* What = Sh.Type == ESKShopType::Bank ? TEXT("Töm valvet på") : (Sh.Type == ESKShopType::Jeweler ? TEXT("Ta smyckena från") : TEXT("Råna kassan på"));
@@ -572,4 +586,25 @@ void ASKGameMode::PlayerKnockedOut()
 		Pl->PlaceAt(ASKCity::ComputePlayerStart(), -90.f);
 	}
 	Toast(TEXT("Du vaknade hemma med huvudvärk. Sjukvården kostade 500 kr."), 6.f);
+}
+
+void ASKGameMode::TickAudio(float Dt)
+{
+	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (WavesAmb && Me)
+	{
+		// Vågorna hörs när man närmar sig stranden
+		const float Near = FMath::Clamp(1.f - (Sea - Me->GetActorLocation().X) / 9000.f, 0.f, 1.f);
+		WavesAmb->SetVolumeMultiplier(0.01f + Near * 0.6f);
+		if (CityAmb) CityAmb->SetVolumeMultiplier(0.35f * (1.f - Near * 0.6f));
+	}
+	if (Alarm)
+	{
+		AlarmTime -= Dt;
+		if (AlarmTime <= 0.f)
+		{
+			Alarm->Stop();
+			Alarm = nullptr;
+		}
+	}
 }

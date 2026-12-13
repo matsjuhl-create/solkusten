@@ -204,6 +204,227 @@ def make_facade():
     _finish(mat, name)
 
 
+
+def _custom(mat, code, inputs, x, y, out_type=None):
+    """HLSL-nod. inputs = lista av (namn, uttryck)."""
+    e = MEL.create_material_expression(mat, unreal.MaterialExpressionCustom, x, y)
+    e.set_editor_property("code", code)
+    cis = []
+    for n, _ in inputs:
+        ci = unreal.CustomInput()
+        ci.set_editor_property("input_name", n)
+        cis.append(ci)
+    e.set_editor_property("inputs", cis)
+    if out_type is not None:
+        e.set_editor_property("output_type", out_type)
+    for n, src in inputs:
+        _link(src, "", e, n)
+    return e
+
+
+# Gemensam HLSL för husfasader: fönsterrutnät, skyltfönster i gatuplan och tända fönster på kvällen
+_FACADE_HEAD = """
+float h = (P.x + P.y) / max(Bay, 1);
+float v = P.z / max(Flr, 1);
+float2 f = abs(frac(float2(h, v)) - 0.5);
+float win = saturate((WinW * 0.5 - f.x) * 40) * saturate((WinH * 0.5 - f.y) * 40);
+float side = 1 - saturate(abs(N.z) * 2);
+float isStore = saturate((StoreTop - P.z) * 0.05) * step(1, StoreTop);
+float sh = abs(frac(h * 0.5) - 0.5);
+float storeWin = saturate((0.47 - sh) * 60) * saturate((StoreTop - 45 - P.z) * 0.1) * saturate((P.z - 45) * 0.1);
+win = lerp(win, storeWin, isStore) * side;
+float2 cell = floor(float2(h, v));
+float3 p3 = frac(float3(cell.xyx) * 0.1031);
+p3 += dot(p3, p3.yzx + 33.33);
+float rnd = frac((p3.x + p3.y) * p3.z);
+float lit = step(0.52, rnd);
+"""
+
+
+def make_building():
+    """Husfasad med inställbart fönsterrutnät: glasskrapor, kontor, tegelhus och art deco."""
+    name = "M_SK_Bldg"
+    mat = _new_material(name)
+    if not mat:
+        return
+    wall = _vec(mat, "WallColor", unreal.LinearColor(0.8, 0.75, 0.7, 1), -1400, -500)
+    glass = _vec(mat, "GlassColor", unreal.LinearColor(0.05, 0.08, 0.1, 1), -1400, -300)
+    bay = _scalar(mat, "Bay", 320.0, -1400, -100)
+    flr = _scalar(mat, "Floor", 340.0, -1400, 0)
+    ww = _scalar(mat, "WinW", 0.55, -1400, 100)
+    wh = _scalar(mat, "WinH", 0.55, -1400, 200)
+    gm = _scalar(mat, "GlassMetal", 0.7, -1400, 300)
+    gr = _scalar(mat, "GlassRough", 0.05, -1400, 400)
+    wr = _scalar(mat, "WallRough", 0.8, -1400, 500)
+    night = _scalar(mat, "NightGlow", 0.0, -1400, 600)
+    store = _scalar(mat, "StoreTop", 0.0, -1400, 700)
+    sglow = _scalar(mat, "StoreGlow", 1.0, -1400, 800)
+    wp = _expr(mat, unreal.MaterialExpressionWorldPosition, -1700, 200)
+    nrm = _expr(mat, unreal.MaterialExpressionVertexNormalWS, -1700, 350)
+    ins = [("P", wp), ("N", nrm), ("Bay", bay), ("Flr", flr), ("WinW", ww), ("WinH", wh), ("StoreTop", store)]
+
+    mask = _custom(mat, _FACADE_HEAD + "return win;", ins, -900, 0)
+    litm = _custom(mat, _FACADE_HEAD + "return win * lit * (1 - isStore);", ins, -900, 300)
+    stor = _custom(mat, _FACADE_HEAD + "return win * isStore;", ins, -900, 500)
+    tint = _custom(mat, _FACADE_HEAD + "return lerp(float3(1.0, 0.7, 0.4), float3(0.75, 0.85, 1.0), step(0.8, rnd));", ins, -900, 700,
+                   unreal.CustomMaterialOutputType.CMOT_FLOAT3)
+
+    noise = _expr(mat, unreal.MaterialExpressionNoise, -1200, -700, scale=0.004, levels=3, output_min=0.88, output_max=1.05)
+    wallc = _op(mat, unreal.MaterialExpressionMultiply, wall, noise, -900, -600)
+    base = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -400, -400)
+    _link(wallc, "", base, "A")
+    _link(glass, "", base, "B")
+    _link(mask, "", base, "Alpha")
+    metal = _op(mat, unreal.MaterialExpressionMultiply, mask, gm, -400, -200)
+    rough = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -400, -50)
+    _link(wr, "", rough, "A")
+    _link(gr, "", rough, "B")
+    _link(mask, "", rough, "Alpha")
+
+    e1 = _op(mat, unreal.MaterialExpressionMultiply, litm, night, -600, 300)
+    e2 = _op(mat, unreal.MaterialExpressionMultiply, e1, _const(mat, 7.0, -700, 420), -450, 300)
+    nightp = _op(mat, unreal.MaterialExpressionAdd, night, _const(mat, 0.35, -700, 600), -600, 600)
+    s1 = _op(mat, unreal.MaterialExpressionMultiply, stor, nightp, -450, 500)
+    s2 = _op(mat, unreal.MaterialExpressionMultiply, s1, sglow, -300, 500)
+    s3 = _op(mat, unreal.MaterialExpressionMultiply, s2, _const(mat, 5.0, -450, 650), -200, 520)
+    tot = _op(mat, unreal.MaterialExpressionAdd, e2, s3, -150, 400)
+    emis = _op(mat, unreal.MaterialExpressionMultiply, tot, tint, 0, 450)
+
+    MEL.connect_material_property(base, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(metal, "", unreal.MaterialProperty.MP_METALLIC)
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    MEL.connect_material_property(emis, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    _finish(mat, name)
+
+
+def make_paving():
+    """Trottoarplattor med fogar."""
+    name = "M_SK_Pave"
+    mat = _new_material(name)
+    if not mat:
+        return
+    col = _vec(mat, "Color", unreal.LinearColor(0.6, 0.58, 0.55, 1), -900, -200)
+    tile = _scalar(mat, "Tile", 60.0, -900, 0)
+    wp = _expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 100)
+    code = """
+float2 q = P.xy / max(Tile, 1);
+float2 g = abs(frac(q) - 0.5);
+float joint = saturate((max(g.x, g.y) - 0.46) * 40);
+float3 p3 = frac(float3(floor(q).xyx) * 0.1031); p3 += dot(p3, p3.yzx + 33.33);
+float r = frac((p3.x + p3.y) * p3.z);
+return (1 - joint * 0.45) * (0.92 + 0.12 * r);
+"""
+    shade = _custom(mat, code, [("P", wp), ("Tile", tile)], -600, 0)
+    noise = _expr(mat, unreal.MaterialExpressionNoise, -900, 300, scale=0.003, levels=3, output_min=0.85, output_max=1.05)
+    c1 = _op(mat, unreal.MaterialExpressionMultiply, col, shade, -300, -100)
+    c2 = _op(mat, unreal.MaterialExpressionMultiply, c1, noise, -150, 0)
+    MEL.connect_material_property(c2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(_const(mat, 0.85, -300, 300), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    _finish(mat, name)
+
+
+def make_asphalt():
+    """Asfalt med lagningar och sprickor."""
+    name = "M_SK_Road"
+    mat = _new_material(name)
+    if not mat:
+        return
+    col = _vec(mat, "Color", unreal.LinearColor(0.035, 0.037, 0.04, 1), -900, -200)
+    wp = _expr(mat, unreal.MaterialExpressionWorldPosition, -1200, 100)
+    n1 = _expr(mat, unreal.MaterialExpressionNoise, -900, 100, scale=0.0012, levels=4, output_min=0.0, output_max=1.0)
+    n2 = _expr(mat, unreal.MaterialExpressionNoise, -900, 300, scale=0.05, levels=2, output_min=0.85, output_max=1.15)
+    code = """
+float patch = smoothstep(0.62, 0.66, A);
+float crack = saturate(1 - abs(frac(B * 7.3) - 0.5) * 60) * 0.3;
+return lerp(1.0, 1.45, patch) * (1 - crack);
+"""
+    sh = _custom(mat, code, [("A", n1), ("B", n1)], -600, 100)
+    c1 = _op(mat, unreal.MaterialExpressionMultiply, col, sh, -300, -100)
+    c2 = _op(mat, unreal.MaterialExpressionMultiply, c1, n2, -150, 0)
+    rough = _op(mat, unreal.MaterialExpressionMultiply, n2, _const(mat, 0.72, -400, 400), -200, 300)
+    MEL.connect_material_property(c2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    _finish(mat, name)
+
+
+AUDIO = "/Game/Solkusten/Audio"
+LOOPING = ("SFX_Engine", "SFX_Siren", "SFX_Alarm", "SFX_City", "SFX_Waves", "SFX_Skid", "MUS_Palmviken")
+
+
+def import_audio():
+    """Importerar ljuden från mappen RawAudio i projektet."""
+    import os
+    raw = os.path.join(unreal.Paths.project_dir(), "RawAudio")
+    if not os.path.isdir(raw):
+        return
+    tasks = []
+    for fn in sorted(os.listdir(raw)):
+        if not fn.lower().endswith(".wav"):
+            continue
+        base = fn[:-4]
+        if EAL.does_asset_exist(AUDIO + "/" + base):
+            continue
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(raw, fn))
+        t.set_editor_property("destination_path", AUDIO)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("save", True)
+        t.set_editor_property("replace_existing", True)
+        tasks.append(t)
+    if not tasks:
+        return
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    for t in tasks:
+        for path in t.get_editor_property("imported_object_paths"):
+            asset = EAL.load_asset(path)
+            if isinstance(asset, unreal.SoundWave) and asset.get_name() in LOOPING:
+                asset.set_editor_property("looping", True)
+                EAL.save_asset(path)
+    _log("Importerade %d ljud" % len(tasks))
+
+
+
+PREWARM_MARK = "Solkusten_forberedd_v1.txt"
+CAR_FOLDERS = ("vehicle01_Van", "vehicle02_Car", "vehicle03_Car", "vehicle04_Truck", "vehicle05_Car", "vehicle06_Car", "vehicle13_Car")
+
+
+def prewarm_assets():
+    """Bygger bilar och människor EN gång med en förloppsruta, i stället för att spelet fryser när man trycker Play."""
+    import os
+    mark = os.path.join(unreal.Paths.project_saved_dir(), PREWARM_MARK)
+    if os.path.exists(mark):
+        return
+    reg = unreal.AssetRegistryHelpers.get_asset_registry()
+    want = []
+    for folder in CAR_FOLDERS:
+        for a in reg.get_assets_by_path("/Game/CitySampleVehicles/" + folder + "/Mesh", recursive=True):
+            n = str(a.asset_name)
+            if n.endswith("_No_Wheel") or n.startswith("SM_Wheel_"):
+                want.append(str(a.package_name))
+    kinds = ("StaticMesh", "SkeletalMesh", "GroomAsset", "GroomBindingAsset")
+    for a in reg.get_assets_by_path("/Game/CitySampleCrowd/Character", recursive=True):
+        if str(a.asset_class_path.asset_name) in kinds:
+            want.append(str(a.package_name))
+    if not want:
+        return
+    _log("Förbereder %d modeller (bara första gången)" % len(want))
+    done = 0
+    with unreal.ScopedSlowTask(len(want), "Solkusten: förbereder riktiga bilar och människor (bara första gången, tar en stund)...") as task:
+        task.make_dialog(True)
+        for path in want:
+            if task.should_cancel():
+                _log("Förberedelsen avbröts - fortsätter nästa gång editorn startar")
+                return
+            task.enter_progress_frame(1, "Förbereder " + path.split("/")[-1])
+            try:
+                EAL.load_asset(path)
+                done += 1
+            except Exception as e:
+                unreal.log_warning("[Solkusten] kunde inte förbereda " + path + ": " + str(e))
+    with open(mark, "w") as f:
+        f.write("%d modeller förberedda\n" % done)
+    _log("Klart: %d modeller förberedda" % done)
+
 def make_map():
     """En tom bana – spelet bygger hela staden med kod när det startar."""
     path = "/Game/Maps/Palmviken"
@@ -218,7 +439,11 @@ def make_map():
         unreal.log_warning("[Solkusten] Kunde inte skapa banan: " + str(e))
 
 
-for maker in (make_surface, make_glow, make_ground, make_facade, make_map):
+for old in ("M_SK_Building", "M_SK_Paving", "M_SK_Asphalt"):
+    if EAL.does_asset_exist(PATH + "/" + old):
+        EAL.delete_asset(PATH + "/" + old)
+
+for maker in (make_surface, make_glow, make_ground, make_facade, make_building, make_paving, make_asphalt, import_audio, make_map, prewarm_assets):
     try:
         maker()
     except Exception as e:

@@ -24,8 +24,10 @@ class UTextRenderComponent;
 namespace SKGrid
 {
 	constexpr float S = 9000.f;     // avstånd mellan gator
-	constexpr float RW = 700.f;     // halva gatans bredd
-	constexpr float SW = 1100.f;    // trottoarens yttre kant (från gatans mitt)
+	constexpr float RW = 1000.f;    // halva gatans bredd (två körfält + parkering)
+	constexpr float SW = 1500.f;    // trottoarens yttre kant (från gatans mitt)
+	constexpr float Park = 840.f;   // parkerade bilar (från gatans mitt)
+	constexpr float StopLine = RW + 420.f; // stopplinjen räknat från korsningens mitt
 	constexpr float Curb = 15.f;    // trottoarens höjd
 	constexpr int32 NX = 7;         // gator i X-led
 	constexpr int32 NY = 8;         // gator i Y-led
@@ -79,6 +81,8 @@ public:
 	const TArray<float>& GetLotYaws() const { return LotYaws; }
 	TArray<FSKShop>& GetShops() { return Shops; }
 	FVector GetPoliceStation() const { return PoliceStation; }
+	const TArray<FVector>& GetCurbSpots() const { return CurbSpots; }
+	const TArray<float>& GetCurbYaws() const { return CurbYaws; }
 
 	// Trafikljus: 0 = grönt, 1 = gult, 2 = rött. bNorthSouth = gator i Y-led.
 	int32 LightState(bool bNorthSouth) const;
@@ -116,6 +120,14 @@ private:
 	void BuildPalm(const FVector& At, float Scale);
 	void BuildSign(const FVector& At, float Yaw, const FString& Text, const FLinearColor& Color, float Size);
 	void UpdateSky(float DeltaSeconds);
+
+	// Storstaden (SKCityDistricts.cpp)
+	void BuildDistrictBlock(int32 i, int32 j, float IX0, float IY0, float W, float SkipNorth);
+	void BuildLotBuilding(float X, float Y, float W, float D, float H, int32 Style, int32 Face, bool bShop);
+	void BuildStreetProps();
+	void BuildTree(const FVector& At, float Scale);
+	UHierarchicalInstancedStaticMeshComponent* StyleHISM(int32 Style);
+	int32 PickStyle(int32 i, int32 j, float& OutHeight);
 	void UpdateLampLights();
 
 	// Hjälpare
@@ -153,6 +165,25 @@ private:
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> PaintFallback;
 	UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> LampPool;
 	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> NightGlowMats;   // skyltar som lyser mer på kvällen
+	UPROPERTY() TArray<TObjectPtr<UMaterialInstanceDynamic>> BuildingMats;
+	UPROPERTY() TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> StyleHISMs;
+	UPROPERTY() TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> Awnings;
+	UPROPERTY() TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> ShopSigns;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Ledges;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Balconies;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Rails;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Tanks;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Crowns;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Hydrants;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Bins;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Benches;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> ShelterGlass;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> TreeCrowns;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Manholes;
+	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Mullions;
+	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CrownMat;
+	TArray<FVector> CurbSpots;
+	TArray<float> CurbYaws;
 
 	TArray<FVector> LampSpots;
 	TArray<FVector> LotSpots;

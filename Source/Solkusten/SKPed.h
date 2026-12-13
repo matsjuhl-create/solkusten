@@ -20,6 +20,7 @@ public:
 	ASKPed();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 
 	void Randomize(int32 Seed);
 	void MakeClerk(float FacingYaw);
@@ -35,6 +36,7 @@ private:
 	void GetUp();
 
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Stars;
+	UPROPERTY() TObjectPtr<AActor> Look;
 	ESKPedState State = ESKPedState::Walk;
 	float StateTime = 0.f;
 	FVector Target = FVector::ZeroVector;

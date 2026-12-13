@@ -25,6 +25,7 @@ public:
 	ASKPlayer();
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
+	virtual void EndPlay(const EEndPlayReason::Type Reason) override;
 	virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
 
 	void BeginEnterCar(ASKCar* Car);
@@ -71,12 +72,14 @@ private:
 	bool CanAct() const { return State == ESKPlayerState::OnFoot; }
 
 	UPROPERTY() TObjectPtr<ASKCar> Car;
+	UPROPERTY() TObjectPtr<AActor> Look;
 	ESKPlayerState State = ESKPlayerState::OnFoot;
 	float StateTime = 0.f;
 	FVector EnterFrom = FVector::ZeroVector;
 	bool bSprint = false, bWalk = false, bAiming = false, bWeaponOut = false, bRobHeld = false;
 	float Health = 100.f;
 	float FireCooldown = 0.f;
+	float StepTimer = 0.f;
 	float CamDist = 330.f;
 	int32 CamStep = 1;
 	FVector MeshOffset = FVector(0, 0, -96.f);

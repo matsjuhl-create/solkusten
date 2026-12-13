@@ -39,6 +39,7 @@ ASKCity::ASKCity()
 	Sun->SetLightColor(FLinearColor(1.f, 0.93f, 0.82f));
 	Sun->SetAtmosphereSunLight(true);
 	Sun->SetAtmosphereSunLightIndex(0);
+	Sun->ForwardShadingPriority = 1;
 	Sun->SetDynamicShadowCascades(4);
 	Sun->SetDynamicShadowDistanceMovableLight(25000.f);
 
@@ -173,8 +174,8 @@ void ASKCity::BeginPlay()
 	}
 
 	// Gemensamma instansgrupper
-	Asphalt = MakeHISM(Cube, SKMat::Ground(this, Hex(0x2B2D30), Hex(0x222326), 0.78f), true, false);
-	Concrete = MakeHISM(Cube, SKMat::Ground(this, Hex(0xB9B2A6), Hex(0xA59E92), 0.85f), true);
+	Asphalt = MakeHISM(Cube, SKMat::Asphalt(this), true, false);
+	Concrete = MakeHISM(Cube, SKMat::Paving(this, Hex(0xB4ADA2), 60.f), true);
 	Curbs = MakeHISM(Cube, SKMat::Surface(this, Hex(0xD8D3C8), 0.f, 0.7f), true);
 	Grass = MakeHISM(Cube, SKMat::Ground(this, Hex(0x4E7A2C), Hex(0x3B6420), 0.95f), true, false);
 	YellowLines = MakeHISM(Cube, SKMat::Surface(this, Hex(0xE8B923), 0.f, 0.6f), false, false);
@@ -187,6 +188,31 @@ void ASKCity::BeginPlay()
 	LampMat = SKMat::Glow(this, Hex(0xFFD9A0), 0.5f);
 	LampHeads = MakeHISM(Cube, LampMat, false, false);
 	SignalHousings = MakeHISM(Cube, SKMat::Surface(this, Hex(0x1E2124), 0.3f, 0.5f), false);
+
+	// Storstadens detaljer
+	Ledges = MakeHISM(Cube, SKMat::Surface(this, Hex(0xF4F1EA), 0.f, 0.6f), false);
+	Balconies = MakeHISM(Cube, SKMat::Surface(this, Hex(0xB8B4AC), 0.f, 0.8f), false);
+	Rails = MakeHISM(Cube, SKMat::Surface(this, Hex(0x2A2C2E), 0.8f, 0.4f), false, false);
+	Tanks = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x6B4F36), 0.f, 0.9f), true);
+	CrownMat = SKMat::Glow(this, Hex(0xBFD8FF), 2.f);
+	Crowns = MakeHISM(Cube, CrownMat, false, false);
+	Hydrants = MakeHISM(Cyl, SKMat::Surface(this, Hex(0xC8281E), 0.3f, 0.5f), true);
+	Bins = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1F3B2B), 0.4f, 0.6f), true);
+	Benches = MakeHISM(Cube, SKMat::Surface(this, Hex(0x7A5234), 0.f, 0.8f), true);
+	ShelterGlass = MakeHISM(Cube, SKMat::Surface(this, Hex(0x9EC4D0), 0.6f, 0.05f), true, false);
+	TreeCrowns = MakeHISM(Sphere, SKMat::Ground(this, Hex(0x3F7A2A), Hex(0x2E5E1E), 0.9f), false);
+	Manholes = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1A1A1C), 0.7f, 0.5f), false, false);
+	{
+		const FLinearColor AwnC[] = { Hex(0xC0392B), Hex(0x1F6F8B), Hex(0x2E8B57), Hex(0xF2C14E), Hex(0x2C2C2C), Hex(0xE67E9A) };
+		for (const FLinearColor& Cc : AwnC) Awnings.Add(MakeHISM(Cube, SKMat::Surface(this, Cc, 0.f, 0.85f), false));
+		const FLinearColor SignC[] = { Hex(0xFF3B7F), Hex(0x2FE6FF), Hex(0xFFD23F), Hex(0x7CFF6B), Hex(0xB07CFF), Hex(0xFFFFFF) };
+		for (const FLinearColor& Cc : SignC)
+		{
+			UMaterialInstanceDynamic* G = SKMat::Glow(this, Cc, 4.f);
+			NightGlowMats.Add(G);
+			ShopSigns.Add(MakeHISM(Cube, G, false, false));
+		}
+	}
 
 	const FLinearColor BulbColors[3] = { Hex(0xFF2A1A), Hex(0xFFB000), Hex(0x30FF60) };
 	for (int32 k = 0; k < 6; ++k)
@@ -210,6 +236,7 @@ void ASKCity::BeginPlay()
 	BuildBeach();
 	BuildStreetLamps();
 	BuildTrafficLights();
+	BuildStreetProps();
 
 	// En pool av riktiga lampor som flyttas till gatlyktorna närmast spelaren
 	for (int32 k = 0; k < 24; ++k)
@@ -245,26 +272,31 @@ void ASKCity::BuildRoads()
 	{
 		for (int32 j = 0; j < NY - 1; ++j)
 		{
-			const float Y0 = HY(j) + SW + 200.f, Y1 = HY(j + 1) - SW - 200.f;
+			const float Y0 = HY(j) + StopLine + 100.f, Y1 = HY(j + 1) - StopLine - 100.f;
 			for (float y = Y0; y + Dash < Y1; y += Dash + Gap)
 			{
 				AddInst(YellowLines, FVector(VX(i), y + Dash * 0.5f, 1.f), FVector(14.f, Dash, 2.f));
 			}
-			AddInst(WhiteLines, FVector(VX(i) - RW * 0.5f, HY(j) + SW + 40.f, 1.f), FVector(RW - 40.f, 40.f, 2.f));
-			AddInst(WhiteLines, FVector(VX(i) + RW * 0.5f, HY(j + 1) - SW - 40.f, 1.f), FVector(RW - 40.f, 40.f, 2.f));
+			AddInst(WhiteLines, FVector(VX(i) - Lane, HY(j) + StopLine, 1.f), FVector(700.f, 40.f, 2.f));
+			AddInst(WhiteLines, FVector(VX(i) + Lane, HY(j + 1) - StopLine, 1.f), FVector(700.f, 40.f, 2.f));
+			// Kantlinjer mot parkeringsfilen
+			AddInst(WhiteLines, FVector(VX(i) - 700.f, (HY(j) + HY(j + 1)) * 0.5f, 1.f), FVector(12.f, S - 2 * StopLine, 2.f));
+			AddInst(WhiteLines, FVector(VX(i) + 700.f, (HY(j) + HY(j + 1)) * 0.5f, 1.f), FVector(12.f, S - 2 * StopLine, 2.f));
 		}
 	}
 	for (int32 j = 0; j < NY; ++j)
 	{
 		for (int32 i = 0; i < NX - 1; ++i)
 		{
-			const float X0 = VX(i) + SW + 200.f, X1 = VX(i + 1) - SW - 200.f;
+			const float X0 = VX(i) + StopLine + 100.f, X1 = VX(i + 1) - StopLine - 100.f;
 			for (float x = X0; x + Dash < X1; x += Dash + Gap)
 			{
 				AddInst(YellowLines, FVector(x + Dash * 0.5f, HY(j), 1.f), FVector(Dash, 14.f, 2.f));
 			}
-			AddInst(WhiteLines, FVector(VX(i) + SW + 40.f, HY(j) + RW * 0.5f, 1.f), FVector(40.f, RW - 40.f, 2.f));
-			AddInst(WhiteLines, FVector(VX(i + 1) - SW - 40.f, HY(j) - RW * 0.5f, 1.f), FVector(40.f, RW - 40.f, 2.f));
+			AddInst(WhiteLines, FVector(VX(i) + StopLine, HY(j) + Lane, 1.f), FVector(40.f, 700.f, 2.f));
+			AddInst(WhiteLines, FVector(VX(i + 1) - StopLine, HY(j) - Lane, 1.f), FVector(40.f, 700.f, 2.f));
+			AddInst(WhiteLines, FVector((VX(i) + VX(i + 1)) * 0.5f, HY(j) - 700.f, 1.f), FVector(S - 2 * StopLine, 12.f, 2.f));
+			AddInst(WhiteLines, FVector((VX(i) + VX(i + 1)) * 0.5f, HY(j) + 700.f, 1.f), FVector(S - 2 * StopLine, 12.f, 2.f));
 		}
 	}
 
@@ -302,7 +334,7 @@ void ASKCity::BuildBlocks()
 			AddInst(Curbs, FVector(X1 - 12.f, (Y0 + Y1) * 0.5f, Curb * 0.5f + 1.f), FVector(24.f, Y1 - Y0, Curb + 2.f));
 
 			const float IX0 = VX(i) + SW, IY0 = HY(j) + SW;
-			const float W = S - 2 * SW;  // 6800
+			const float W = S - 2 * SW;  // 6000
 
 			// Särskilda kvarter
 			if (i == BX - 1 && j == BY - 1) { BuildVilla(); continue; }
@@ -319,43 +351,22 @@ void ASKCity::BuildBlocks()
 			else if (i == 0 && j == 5) { ShopSlot = 0; Type = ESKShopType::Kiosk; Name = TEXT("NATTÖPPET"); }
 			else if (i == 1 && j == 2) { ShopSlot = 0; Type = ESKShopType::Guns; Name = TEXT("KUSTENS VAPEN"); }
 
+			float SkipNorth = 0.f;
+			if (ShopSlot == 0)
+			{
+				const float ShopW = Type == ESKShopType::Bank ? 2600.f : 1800.f;
+				BuildShop(IX0 + 300.f, IY0 + 150.f, ShopW, Type, Name);
+				SkipNorth = 300.f + ShopW + 250.f;
+			}
 			if (i == 0 && j == 0)
 			{
 				// Polisstationen
-				BuildBuilding(IX0 + 400.f, IY0 + 400.f, 3600.f, 2600.f, 1100.f, 3);
-				BuildSign(FVector(IX0 + 2200.f, IY0 + 390.f, 900.f), -90.f, TEXT("POLIS"), Hex(0x3C7DFF), 300.f);
+				BuildLotBuilding(IX0 + 200.f, IY0, 3800.f, 2400.f, 1300.f, 3, 0, false);
+				BuildSign(FVector(IX0 + 2100.f, IY0 - 15.f, Curb + 1000.f), -90.f, TEXT("POLIS"), Hex(0x3C7DFF), 300.f);
 				PoliceStation = FVector(VX(0) + Lane, IY0 + 1500.f, 60.f);
+				SkipNorth = 4100.f;
 			}
-
-			// 2x2 tomter med hus; tomt 0 kan bli en butik
-			const float Half = W * 0.5f;
-			const bool bDowntown = FMath::Abs(i - 2.5f) + FMath::Abs(j - 3.f) < 3.f;
-			for (int32 a = 0; a < 2; ++a)
-			{
-				for (int32 b = 0; b < 2; ++b)
-				{
-					if (i == 0 && j == 0 && a == 0 && b == 0) continue;
-					const float LX = IX0 + a * Half, LY = IY0 + b * Half;
-					if (a == 0 && b == 0 && ShopSlot == 0)
-					{
-						BuildShop(LX + 300.f, LY + 150.f, Type == ESKShopType::Bank ? 2600.f : 1800.f, Type, Name);
-						continue;
-					}
-					const float BW = Rand.FRandRange(2200.f, Half - 300.f);
-					const float BD = Rand.FRandRange(2200.f, Half - 300.f);
-					const float H = bDowntown ? Rand.FRandRange(4000.f, 14000.f) : Rand.FRandRange(1200.f, 5000.f);
-					const float OX = a == 0 ? 150.f : Half - BW - 150.f;
-					const float OY = b == 0 ? 150.f : Half - BD - 150.f;
-					BuildBuilding(LX + OX, LY + OY, BW, BD, H, Rand.RandRange(0, 5));
-				}
-			}
-
-			// Palmer längs trottoaren
-			for (float t = 600.f; t < W; t += 2400.f)
-			{
-				BuildPalm(FVector(IX0 + t, HY(j) + SW - 180.f, Curb), Rand.FRandRange(0.85f, 1.15f));
-				BuildPalm(FVector(VX(i) + SW - 180.f, IY0 + t + 800.f, Curb), Rand.FRandRange(0.85f, 1.15f));
-			}
+			BuildDistrictBlock(i, j, IX0, IY0, W, SkipNorth);
 		}
 	}
 }
@@ -409,8 +420,8 @@ void ASKCity::BuildLot(float X0, float Y0, float W)
 	AddInst(Asphalt, FVector(X0 + W * 0.5f, Y0 + W * 0.5f, Curb + 1.f), FVector(W, W, 4.f));
 	for (int32 r = 0; r < 3; ++r)
 	{
-		const float RY = Y0 + 900.f + r * 2400.f;
-		for (int32 c = 0; c < 11; ++c)
+		const float RY = Y0 + 800.f + r * 2200.f;
+		for (int32 c = 0; c < 10; ++c)
 		{
 			const float CX = X0 + 400.f + c * 560.f;
 			AddInst(WhiteLines, FVector(CX, RY, Curb + 4.f), FVector(14.f, 520.f, 2.f));
@@ -683,7 +694,7 @@ void ASKCity::BuildStreetLamps()
 		AddInst(LampHeads, Base + FVector(0, 0, 875.f) + Toward * 220.f, FVector(70.f, 70.f, 14.f));
 		LampSpots.Add(Base + FVector(0, 0, 860.f) + Toward * 220.f);
 	};
-	const float Off = SW - 120.f;
+	const float Off = RW + 90.f;
 	for (int32 i = 0; i < NX; ++i)
 	{
 		for (int32 j = 0; j < NY - 1; ++j)
@@ -760,7 +771,7 @@ bool ASKCity::RandomSidewalkPoint(const FVector& Near, float MinDist, float MaxD
 		X = FMath::Clamp(X, 0.f, XE);
 		Y = FMath::Clamp(Y, 0.f, YE);
 		const float Side = FMath::RandBool() ? 1.f : -1.f;
-		const float Walk = FMath::FRandRange(RW + 150.f, SW - 250.f) * Side;
+		const float Walk = FMath::FRandRange(RW + 330.f, SW - 110.f) * Side;
 		if (FMath::RandBool())
 		{
 			X = FMath::RoundToFloat(X / S) * S + Walk;
@@ -855,12 +866,17 @@ void ASKCity::UpdateSky(float DeltaSeconds)
 	{
 		M->SetScalarParameterValue(TEXT("NightGlow"), Night);
 	}
+	for (UMaterialInstanceDynamic* M : BuildingMats)
+	{
+		M->SetScalarParameterValue(TEXT("NightGlow"), Night * 0.3f);
+	}
+	if (CrownMat) CrownMat->SetScalarParameterValue(TEXT("Intensity"), FMath::Lerp(1.f, 6.f, Night));
 	for (UMaterialInstanceDynamic* M : NightGlowMats)
 	{
-		M->SetScalarParameterValue(TEXT("Intensity"), FMath::Lerp(3.f, 14.f, Night));
+		M->SetScalarParameterValue(TEXT("Intensity"), FMath::Lerp(2.f, 6.f, Night));
 	}
-	LampMat->SetScalarParameterValue(TEXT("Intensity"), Night > 0.3f ? 25.f * Night : 0.3f);
-	PostProcess->Settings.AutoExposureBias = FMath::Lerp(0.4f, 1.2f, Night);
+	LampMat->SetScalarParameterValue(TEXT("Intensity"), Night > 0.3f ? 12.f * Night : 0.3f);
+	PostProcess->Settings.AutoExposureBias = FMath::Lerp(0.4f, 0.6f, Night);
 }
 
 void ASKCity::UpdateLampLights()

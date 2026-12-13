@@ -4,6 +4,8 @@
 #include "SKMat.h"
 #include "SKGameMode.h"
 #include "SKPlayerController.h"
+#include "SKAudio.h"
+#include "SKCrowd.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -97,6 +99,14 @@ void ASKPlayer::BeginPlay()
 	{
 		Controller->SetControlRotation(GetActorRotation());
 	}
+	// Bill blir en riktig person (samma utseende varje gång)
+	Look = SKCrowd::Dress(this, 24072);
+}
+
+void ASKPlayer::EndPlay(const EEndPlayReason::Type Reason)
+{
+	if (Look) Look->Destroy();
+	Super::EndPlay(Reason);
 }
 
 void ASKPlayer::SetupPlayerInputComponent(UInputComponent* PlayerInputComponent)
@@ -223,6 +233,7 @@ void ASKPlayer::OnFire(const FInputActionValue& V)
 	const int32 Level = GM ? GM->GetPistolLevel() : 1;
 	FireCooldown = Level >= 3 ? 0.45f : (Level == 2 ? 0.3f : 0.22f);
 	Flash->SetIntensity(30000.f);
+	SKAudio::PlayAt(this, TEXT("SFX_Shot"), GetActorLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f) * (Level >= 3 ? 0.85f : 1.f), 9000.f);
 
 	// Skottet går dit kameran siktar
 	const FVector Start = Camera->GetComponentLocation();
@@ -279,6 +290,7 @@ void ASKPlayer::FinishGetIn()
 	State = ESKPlayerState::InCar;
 	StateTime = 0.f;
 	SetActorHiddenInGame(true);
+	if (Look) Look->SetActorHiddenInGame(true);
 	SetActorEnableCollision(false);
 	GetCharacterMovement()->DisableMovement();
 	AttachToActor(Car, FAttachmentTransformRules::KeepWorldTransform);
@@ -358,6 +370,7 @@ void ASKPlayer::PlaceAt(const FVector& Where, float NewYaw)
 	}
 	State = ESKPlayerState::OnFoot;
 	SetActorHiddenInGame(false);
+	if (Look) Look->SetActorHiddenInGame(false);
 	SetActorEnableCollision(true);
 	GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 	SetActorLocationAndRotation(Where, FRotator(0, NewYaw, 0), false, nullptr, ETeleportType::TeleportPhysics);
@@ -423,7 +436,7 @@ void ASKPlayer::Tick(float DeltaSeconds)
 		const float A = FMath::Clamp((StateTime - 0.25f) / 0.55f, 0.f, 1.f);
 		if (StateTime > 0.25f)
 		{
-			if (IsHidden()) SetActorHiddenInGame(false);
+			if (IsHidden()) { SetActorHiddenInGame(false); if (Look) Look->SetActorHiddenInGame(false); }
 			const FVector From = Car->GetSeatPoint() + FVector(0, 0, 40.f);
 			SetActorLocation(FMath::Lerp(From, EnterFrom, A * A * (3.f - 2.f * A)));
 		}
@@ -443,6 +456,27 @@ void ASKPlayer::Tick(float DeltaSeconds)
 		break;
 	default:
 		break;
+	}
+
+	// Fotsteg i takt med farten
+	const float GroundSpeed = GetVelocity().Size2D();
+	if (State == ESKPlayerState::OnFoot || State == ESKPlayerState::WalkToDoor)
+	{
+		if (GroundSpeed > 60.f && GetCharacterMovement()->IsMovingOnGround())
+		{
+			StepTimer -= DeltaSeconds;
+			if (StepTimer <= 0.f)
+			{
+				StepTimer = FMath::Clamp(0.62f - GroundSpeed * 0.0005f, 0.27f, 0.6f);
+				static const TCHAR* Steps[] = { TEXT("SFX_Step1"), TEXT("SFX_Step2"), TEXT("SFX_Step3"), TEXT("SFX_Step4") };
+				SKAudio::PlayAt(this, Steps[FMath::RandRange(0, 3)], GetActorLocation() - FVector(0, 0, 90.f),
+					FMath::Clamp(0.25f + GroundSpeed / 1400.f, 0.25f, 0.7f), FMath::FRandRange(0.92f, 1.08f), 1500.f);
+			}
+		}
+		else
+		{
+			StepTimer = 0.05f;
+		}
 	}
 
 	// Sikte: vrid kroppen mot kameran och dra in kameran över axeln
