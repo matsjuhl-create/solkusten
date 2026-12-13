@@ -183,6 +183,8 @@ private:
 	UPROPERTY() TObjectPtr<UHierarchicalInstancedStaticMeshComponent> Mullions;
 	UPROPERTY() TObjectPtr<UMaterialInstanceDynamic> CrownMat;
 	TArray<FVector> CurbSpots;
+	TArray<FVector> KeepClear;   // uppfarter m.m. där inga gatumöbler får stå
+	bool IsClear(const FVector& P, float R) const;
 	TArray<float> CurbYaws;
 
 	TArray<FVector> LampSpots;

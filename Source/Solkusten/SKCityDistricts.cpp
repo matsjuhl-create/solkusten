@@ -275,15 +275,19 @@ void ASKCity::BuildStreetProps()
 		int32 k = 0;
 		for (float A = A0 + 350.f; A < A1; A += 1500.f, ++k)
 		{
+			if (!IsClear(Pos(A, RW + 150.f), 650.f)) continue;
 			if ((k + Road + Seg) % 2 == 0) BuildTree(Pos(A, RW + 150.f), Rand.FRandRange(0.85f, 1.15f));
 			else BuildPalm(Pos(A, RW + 150.f), Rand.FRandRange(0.85f, 1.1f));
 		}
 		// Brandpost och papperskorg
 		const FVector Hy = Pos(A0 + 150.f, RW + 90.f);
-		AddInst(Hydrants, Hy + FVector(0, 0, 40.f), FVector(28.f, 28.f, 80.f));
-		AddInst(Hydrants, Hy + FVector(0, 0, 85.f), FVector(34.f, 34.f, 20.f));
+		if (IsClear(Hy, 650.f))
+		{
+			AddInst(Hydrants, Hy + FVector(0, 0, 40.f), FVector(28.f, 28.f, 80.f));
+			AddInst(Hydrants, Hy + FVector(0, 0, 85.f), FVector(34.f, 34.f, 20.f));
+		}
 		const FVector Bn = Pos(A1 - 200.f, RW + 110.f);
-		AddInst(Bins, Bn + FVector(0, 0, 50.f), FVector(55.f, 55.f, 100.f));
+		if (IsClear(Bn, 650.f)) AddInst(Bins, Bn + FVector(0, 0, 50.f), FVector(55.f, 55.f, 100.f));
 
 		// Busskur på vissa sträckor, annars en bänk
 		const float Mid = (A0 + A1) * 0.5f;
@@ -311,7 +315,7 @@ void ASKCity::BuildStreetProps()
 		for (float A = A0 + 300.f; A < A1 - 300.f; A += 650.f)
 		{
 			if (FMath::Abs(A - Mid) < 500.f) continue;
-			if (Rand.FRand() < 0.5f)
+			if (Rand.FRand() < 0.5f && IsClear(Pos(A, Park), 650.f))
 			{
 				CurbSpots.Add(bNS ? FVector(VX(Road) + Sd * Park, A, 0.f) : FVector(A, HY(Road) + Sd * Park, 0.f));
 				CurbYaws.Add(CarYaw);

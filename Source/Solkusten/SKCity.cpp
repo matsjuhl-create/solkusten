@@ -565,6 +565,8 @@ void ASKCity::BuildVilla()
 	AddInst(Concrete, FVector(IX0 + 800.f, IY0 + 1000.f, Curb + 4.f), FVector(800.f, 2000.f, 6.f));
 	AddInst(Concrete, FVector(CX, IY0 + 950.f, Curb + 4.f), FVector(260.f, 1900.f, 6.f));
 	HomeCar = FVector(IX0 + 800.f, IY0 + 900.f, Curb + 70.f);
+	// Håll uppfarten fri ut till gatan
+	for (float d = 0.f; d <= RW + 600.f; d += 300.f) KeepClear.Add(FVector(IX0 + 800.f, IY0 - d, 0.f));
 
 	// Bottenvåning (går att gå in i) – dörr mitt på framsidan
 	AddBox(FVector(CX, HY0 + HD * 0.5f, Z + 2.f), FVector(HW, HD, 4.f), Floor, true);
@@ -688,6 +690,7 @@ void ASKCity::BuildStreetLamps()
 {
 	auto Lamp = [this](const FVector& Base, const FVector& Toward)
 	{
+		if (!IsClear(Base, 500.f)) return;
 		AddInst(Poles, Base + FVector(0, 0, 450.f), FVector(16.f, 16.f, 900.f));
 		const FVector Arm = Base + FVector(0, 0, 890.f) + Toward * 110.f;
 		AddInst(Poles, Arm, FVector(10.f, 10.f, 220.f), FRotationMatrix::MakeFromZ(Toward).Rotator());
@@ -751,6 +754,15 @@ void ASKCity::BuildTrafficLights()
 }
 
 // ---------------------------------------------------------------- frågor
+
+bool ASKCity::IsClear(const FVector& P, float R) const
+{
+	for (const FVector& K : KeepClear)
+	{
+		if (FVector::Dist2D(K, P) < R) return false;
+	}
+	return true;
+}
 
 bool ASKCity::IsOnRoad(float X, float Y) const
 {
