@@ -293,7 +293,8 @@ void ASKPlayer::Shoot()
 		{
 			if (ASKPed* Ped = Cast<ASKPed>(H.GetActor()))
 			{
-				Ped->KnockDown(Dir * (Weapon == 3 ? 500.f : 300.f) + FVector(0, 0, 120.f));
+				const float Dmg = Weapon == 3 ? 35.f : (Weapon == 2 ? 30.f : (Level >= 3 ? 100.f : (Level == 2 ? 60.f : 50.f)));
+				Ped->KnockDown(Dir * (Weapon == 3 ? 500.f : 300.f) + FVector(0, 0, 120.f), Dmg);
 			}
 			else if (ASKCar* C = Cast<ASKCar>(H.GetActor()))
 			{
@@ -342,7 +343,7 @@ void ASKPlayer::DoPunchHit()
 		const FVector To = Ped->GetActorLocation() - Me;
 		if (To.Size2D() < 170.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.3f)
 		{
-			Ped->KnockDown(Fwd * 380.f + FVector(0, 0, 220.f));
+			Ped->KnockDown(Fwd * 380.f + FVector(0, 0, 220.f), 35.f);
 			bHit = true;
 		}
 	}

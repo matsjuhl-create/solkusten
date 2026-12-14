@@ -25,7 +25,9 @@ public:
 	void Randomize(int32 Seed);
 	void MakeClerk(float FacingYaw);
 	void Duck();
-	void KnockDown(const FVector& Impulse);
+	// Damage: hur mycket det skadar (100 = dör). 0 = bara en knuff som man reser sig från.
+	void KnockDown(const FVector& Impulse, float Damage = 0.f);
+	bool IsDead() const { return bDead; }
 	void Scare(const FVector& From);
 	bool IsDown() const { return State == ESKPedState::Down; }
 	bool IsClerk() const { return State == ESKPedState::Clerk || State == ESKPedState::Duck; }
@@ -45,4 +47,8 @@ private:
 	float IdleFor = 0.f;
 	float ClerkYaw = 0.f;
 	FVector MeshOffset = FVector(0, 0, -96.f);
+	float Health = 100.f;
+	bool bDead = false;
+	bool bWasClerk = false;
+	void TakeHit(float Damage);
 };

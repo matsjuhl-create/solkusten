@@ -97,6 +97,7 @@ void ASKPed::EndPlay(const EEndPlayReason::Type Reason)
 void ASKPed::MakeClerk(float FacingYaw)
 {
 	State = ESKPedState::Clerk;
+	bWasClerk = true;
 	ClerkYaw = FacingYaw;
 	SetActorRotation(FRotator(0, FacingYaw, 0));
 	GetCharacterMovement()->bOrientRotationToMovement = false;
@@ -130,9 +131,31 @@ void ASKPed::Scare(const FVector& From)
 	GetCharacterMovement()->MaxWalkSpeed = 520.f;
 }
 
-void ASKPed::KnockDown(const FVector& Impulse)
+void ASKPed::TakeHit(float Damage)
 {
-	if (State == ESKPedState::Down) return;
+	if (bDead || Damage <= 0.f) return;
+	Health -= Damage;
+	if (Health > 0.f) return;
+	// Personen dör: blir liggande stilla, inga stjärnor, inget blod
+	bDead = true;
+	StateTime = 0.f;
+	for (UStaticMeshComponent* Star : Stars) Star->SetVisibility(false);
+	if (ASKGameMode* GM = SKGetGameMode(this))
+	{
+		GM->AddWanted(2, TEXT("Någon dog! Polisen letar efter dig."), true);
+	}
+}
+
+void ASKPed::KnockDown(const FVector& Impulse, float Damage)
+{
+	if (State == ESKPedState::Down)
+	{
+		// Redan på marken: tar ändå skada och får en liten knuff
+		TakeHit(Damage);
+		GetMesh()->AddImpulse(Impulse * 0.3f, NAME_None, true);
+		return;
+	}
+	TakeHit(Damage);
 	State = ESKPedState::Down;
 	StateTime = 0.f;
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -209,7 +232,13 @@ void ASKPed::Tick(float DeltaSeconds)
 		{
 			GetMesh()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
 		}
-		if (StateTime > 5.5f) GetUp();
+		if (bDead)
+		{
+			// Döda ligger kvar en stund och försvinner sen (kassören kommer tillbaka efter ett tag)
+			if (bWasClerk && StateTime > 60.f) { bDead = false; Health = 100.f; GetUp(); }
+			else if (!bWasClerk && StateTime > 30.f) Destroy();
+		}
+		else if (StateTime > 5.5f) GetUp();
 		break;
 	case ESKPedState::Dizzy:
 	{

@@ -789,7 +789,8 @@ void ASKCar::MoveWithCollision(const FVector& Delta, float Dt)
 		const float Kmh = Vel.Size2D() * 0.036f;
 		const float Up = FMath::Clamp(180.f + Kmh * 9.f, 220.f, 650.f);
 		const FVector Away = (Vel.GetSafeNormal2D() * 0.8f + (Ped->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 0.2f).GetSafeNormal();
-		Ped->KnockDown(Away * FMath::Max(Vel.Size2D() * 1.1f, 350.f) + FVector(0, 0, Up));
+		// Skadan beror på farten: runt 45 km/h eller mer och personen dör
+		Ped->KnockDown(Away * FMath::Max(Vel.Size2D() * 1.1f, 350.f) + FVector(0, 0, Up), Kmh * 2.2f);
 		Speed *= 0.88f;
 		return;
 	}
