@@ -5,6 +5,7 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Character.h"
 #include "InputActionValue.h"
+#include "SKGunMesh.h"
 #include "SKPlayer.generated.h"
 
 class USpringArmComponent;
@@ -13,6 +14,7 @@ class UStaticMeshComponent;
 class UPointLightComponent;
 class ASKCar;
 class USKPoseMesh;
+class UProceduralMeshComponent;
 
 UENUM()
 enum class ESKPlayerState : uint8 { OnFoot, WalkToDoor, OpenDoor, GetIn, InCar, GetOut, Down };
@@ -52,6 +54,10 @@ public:
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GunParts;   // vapnets delar: pipa, kolv, magasin ...
 	UPROPERTY() TObjectPtr<USceneComponent> GunRoot;                  // vapnet placeras här, händerna tar tag i det
 	UPROPERTY() TObjectPtr<USKPoseMesh> PoseMesh;                     // skelettet som armar och ben vrids på
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> PistolFrames;   // riktiga pistolmodeller: ram ...
+	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> PistolSlides;   // ... och mantel som rör sig vid skott
+	TArray<SKGun::FPistolInfo> PistolInfos;
+	float SlideKick = 0.f;
 
 private:
 	void OnMove(const FInputActionValue& V);

@@ -7,6 +7,7 @@
 #include "SKAudio.h"
 #include "SKCrowd.h"
 #include "SKPoseMesh.h"
+#include "ProceduralMeshComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -97,6 +98,23 @@ void ASKPlayer::BeginPlay()
 		GunRoot->SetupAttachment(GetCapsuleComponent());
 		GunRoot->RegisterComponent();
 		Pistol->AttachToComponent(GunRoot, FAttachmentTransformRules::KeepRelativeTransform);
+		// Tre riktiga pistolmodeller: Pistol 19, Standard och Tung
+		for (int32 Kind = 1; Kind <= 3; ++Kind)
+		{
+			UProceduralMeshComponent* Fr = NewObject<UProceduralMeshComponent>(this);
+			UProceduralMeshComponent* Sl = NewObject<UProceduralMeshComponent>(this);
+			for (UProceduralMeshComponent* C : { Fr, Sl })
+			{
+				C->SetupAttachment(GunRoot);
+				C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+				C->bUseAsyncCooking = true;
+				C->RegisterComponent();
+				C->SetVisibility(false);
+			}
+			PistolInfos.Add(SKGun::BuildPistol(Fr, Sl, Kind));
+			PistolFrames.Add(Fr);
+			PistolSlides.Add(Sl);
+		}
 		// Vapnets övriga delar byggs av små lådor som sitter i höger hand
 		for (int32 k = 0; k < 7; ++k)
 		{
@@ -306,8 +324,21 @@ void ASKPlayer::ShowWeapon()
 	default:
 		break;
 	}
+	// Pistolerna är riktiga 3D-modeller; lådorna används bara för de andra vapnen
+	ASKGameMode* GMode = SKGetGameMode(this);
+	const int32 PL = FMath::Clamp(GMode ? GMode->GetPistolLevel() : 1, 1, 3) - 1;
+	for (int32 k = 0; k < PistolFrames.Num(); ++k)
+	{
+		const bool bShow = bWeaponOut && Weapon == 1 && k == PL;
+		PistolFrames[k]->SetVisibility(bShow);
+		PistolSlides[k]->SetVisibility(bShow);
+	}
+	if (Weapon == 1 && PistolInfos.IsValidIndex(PL))
+	{
+		Parts = { { FVector(PistolInfos[PL].MuzzleX + 1.f, 4.f, PistolInfos[PL].BoreZ), FVector(1.f, 1.f, 1.f), 0.f } };
+	}
 	// Pistol-komponenten är själva vapenkroppen; resten är extradelar
-	Pistol->SetVisibility(bWeaponOut && Parts.Num() > 0);
+	Pistol->SetVisibility(bWeaponOut && Parts.Num() > 0 && Weapon != 1);
 	if (Parts.Num() > 0)
 	{
 		Pistol->SetRelativeLocation(Parts[0].C - FVector(0, 4.f, 0));
@@ -378,6 +409,7 @@ void ASKPlayer::Shoot()
 	default: FireCooldown = Level >= 3 ? 0.45f : (Level == 2 ? 0.3f : 0.22f); Strength = Level >= 3 ? 700.f : 350.f; break;
 	}
 	Flash->SetIntensity(30000.f);
+	if (Weapon == 1) SlideKick = 1.f;   // manteln slår bakåt
 	SKAudio::PlayAt(this, Sound, GetActorLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f), 9000.f);
 	// Lite rekyl i kameran
 	AddControllerPitchInput(-(Weapon == 3 ? 1.2f : (Weapon == 4 ? 0.35f : 0.25f)));
@@ -613,6 +645,11 @@ void ASKPlayer::Tick(float DeltaSeconds)
 		if (PunchHitIn <= 0.f) DoPunchHit();
 	}
 	Flash->SetIntensity(FMath::FInterpTo(Flash->Intensity, 0.f, DeltaSeconds, 30.f));
+	SlideKick = FMath::FInterpTo(SlideKick, 0.f, DeltaSeconds, 16.f);
+	for (UProceduralMeshComponent* Sl : PistolSlides)
+	{
+		Sl->SetRelativeLocation(FVector(-1.8f * SlideKick, 0.f, 0.f));
+	}
 
 	switch (State)
 	{
@@ -753,7 +790,14 @@ void ASKPlayer::DrivePose(USKPoseMesh* M)
 		case 2:  Grip = FVector(-2.f, 0, -5.f); Fore = FVector(10.f, 0, -1.f); Stock = FVector(-19.f, 0, 1.f); break;
 		case 3:  Grip = FVector(-3.f, 0, -5.f); Fore = FVector(24.f, 0, -1.f); Stock = FVector(-31.f, 0, -1.f); break;
 		case 4:  Grip = FVector(-2.f, 0, -6.f); Fore = FVector(24.f, 0, -1.5f); Stock = FVector(-30.f, 0, 0.f); break;
-		default: Grip = FVector(-4.5f, 0, -4.f); Fore = Grip; Stock = Grip; break;
+		default:
+		{
+			ASKGameMode* GMode = SKGetGameMode(this);
+			const int32 PL = FMath::Clamp(GMode ? GMode->GetPistolLevel() : 1, 1, 3) - 1;
+			Grip = PistolInfos.IsValidIndex(PL) ? PistolInfos[PL].Grip : FVector(-4.5f, 0, -4.f);
+			Fore = Grip; Stock = Grip;
+			break;
+		}
 		}
 
 		FVector Root;
