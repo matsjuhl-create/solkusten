@@ -88,7 +88,22 @@ void ASKPlayer::BeginPlay()
 	if (UStaticMesh* Cube = LoadObject<UStaticMesh>(nullptr, TEXT("/Engine/BasicShapes/Cube.Cube")))
 	{
 		Pistol->SetStaticMesh(Cube);
-		Pistol->SetMaterial(0, SKMat::Surface(this, FLinearColor(0.03f, 0.03f, 0.035f), 0.7f, 0.35f));
+		UMaterialInterface* Black = SKMat::Surface(this, FLinearColor(0.025f, 0.025f, 0.03f), 0.6f, 0.4f);
+		UMaterialInterface* Polymer = SKMat::Surface(this, FLinearColor(0.04f, 0.04f, 0.045f), 0.f, 0.75f);
+		Pistol->SetMaterial(0, Black);
+		// Vapnets övriga delar byggs av små lådor som sitter i höger hand
+		for (int32 k = 0; k < 7; ++k)
+		{
+			UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
+			Part->SetupAttachment(GetMesh(), TEXT("hand_r"));
+			Part->SetStaticMesh(Cube);
+			Part->SetMaterial(0, k % 2 ? Polymer : Black);
+			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+			Part->SetCastShadow(false);
+			Part->SetVisibility(false);
+			Part->RegisterComponent();
+			GunParts.Add(Part);
+		}
 	}
 	// Bills kläder: vit linneskjorta-känsla och mörka byxor
 	if (GetMesh()->GetNumMaterials() >= 2)
@@ -200,31 +215,89 @@ void ASKPlayer::OnWeapon(const FInputActionValue& V)
 	ASKGameMode* GM = SKGetGameMode(this);
 	if (!GM) return;
 	// Bläddra mellan vapnen man äger: händer -> pistol -> kulsprutepistol -> hagelgevär -> händer
-	const bool Owned[4] = { true, GM->GetPistolLevel() > 0, GM->HasSMG(), GM->HasShotgun() };
-	if (!Owned[1] && !Owned[2] && !Owned[3])
+	const bool Owned[5] = { true, GM->GetPistolLevel() > 0, GM->HasSMG(), GM->HasShotgun(), GM->HasRifle() };
+	if (!Owned[1] && !Owned[2] && !Owned[3] && !Owned[4])
 	{
 		GM->Toast(TEXT("Du har inga vapen. Köp i Kustens Vapen – eller slåss med vänster musknapp."));
 		return;
 	}
-	for (int32 k = 1; k <= 4; ++k)
+	for (int32 k = 1; k <= 5; ++k)
 	{
-		const int32 Next = (Weapon + k) % 4;
+		const int32 Next = (Weapon + k) % 5;
 		if (Owned[Next]) { Weapon = Next; break; }
 	}
 	bWeaponOut = Weapon != 0;
 	ShowWeapon();
-	static const TCHAR* Names[] = { TEXT("Händerna"), TEXT("Pistol"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär") };
+	static const TCHAR* Names[] = { TEXT("Händerna"), TEXT("Pistol 19"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär"), TEXT("Automatkarbin") };
 	GM->Toast(Names[Weapon], 1.2f);
 }
 
 void ASKPlayer::ShowWeapon()
 {
-	Pistol->SetVisibility(bWeaponOut);
+	// Varje del: mitt (cm) och storlek (cm) i handens riktning: X = framåt längs pipan, Z = upp
+	struct FPart { FVector C; FVector S; float Pitch; };
+	TArray<FPart> Parts;
 	switch (Weapon)
 	{
-	case 2: Pistol->SetRelativeScale3D(FVector(0.34f, 0.05f, 0.13f)); Pistol->SetRelativeLocation(FVector(-2.f, 6.f, 0.f)); break;
-	case 3: Pistol->SetRelativeScale3D(FVector(0.8f, 0.05f, 0.08f)); Pistol->SetRelativeLocation(FVector(10.f, 6.f, 0.f)); break;
-	default: Pistol->SetRelativeScale3D(FVector(0.2f, 0.04f, 0.1f)); Pistol->SetRelativeLocation(FVector(-6.f, 4.f, 0.f)); break;
+	case 1:   // Pistol 19: kompakt 9 mm-pistol med plastram
+		Parts = {
+			{ FVector(3.f, 4.f, 3.2f),   FVector(18.5f, 2.6f, 3.0f), 0.f },    // slide
+			{ FVector(2.f, 4.f, 0.8f),   FVector(16.f, 2.5f, 1.8f), 0.f },     // ram
+			{ FVector(-4.5f, 4.f, -4.5f), FVector(3.6f, 2.8f, 9.5f), -18.f },  // grepp
+			{ FVector(-6.f, 4.f, -9.6f),  FVector(4.2f, 3.0f, 1.2f), -18.f },  // magasinbotten
+			{ FVector(1.5f, 4.f, -1.4f), FVector(4.5f, 0.8f, 0.6f), 0.f },     // varbygel
+			{ FVector(11.8f, 4.f, 3.4f), FVector(0.6f, 1.0f, 1.0f), 0.f },     // pipmynning
+		};
+		break;
+	case 2:   // kulsprutepistol
+		Parts = {
+			{ FVector(4.f, 4.f, 2.f),   FVector(22.f, 4.f, 6.f), 0.f },
+			{ FVector(19.f, 4.f, 3.f),  FVector(10.f, 1.8f, 1.8f), 0.f },
+			{ FVector(-2.f, 4.f, -5.f), FVector(3.5f, 3.f, 9.f), -15.f },
+			{ FVector(7.f, 4.f, -8.f),  FVector(3.f, 2.5f, 13.f), 5.f },
+			{ FVector(-13.f, 4.f, 1.f), FVector(12.f, 2.f, 4.f), 0.f },
+		};
+		break;
+	case 3:   // hagelgevär
+		Parts = {
+			{ FVector(2.f, 4.f, 2.f),    FVector(16.f, 4.f, 6.f), 0.f },
+			{ FVector(31.f, 4.f, 4.f),   FVector(44.f, 2.4f, 2.4f), 0.f },
+			{ FVector(24.f, 4.f, 0.8f),  FVector(16.f, 3.8f, 3.6f), 0.f },
+			{ FVector(-19.f, 4.f, -1.f), FVector(26.f, 4.f, 7.f), -6.f },
+			{ FVector(-3.f, 4.f, -5.f),  FVector(3.5f, 3.f, 8.f), -15.f },
+		};
+		break;
+	case 4:   // automatkarbin
+		Parts = {
+			{ FVector(6.f, 4.f, 2.f),    FVector(28.f, 4.5f, 7.f), 0.f },     // stomme
+			{ FVector(38.f, 4.f, 3.f),   FVector(30.f, 1.6f, 1.6f), 0.f },    // pipa
+			{ FVector(26.f, 4.f, 2.5f),  FVector(18.f, 5.f, 5.5f), 0.f },     // handskydd
+			{ FVector(-19.f, 4.f, 0.5f), FVector(22.f, 4.f, 8.f), -4.f },     // kolv
+			{ FVector(-2.f, 4.f, -6.f),  FVector(3.5f, 3.f, 9.f), -15.f },    // pistolgrepp
+			{ FVector(9.f, 4.f, -9.f),   FVector(4.f, 2.8f, 14.f), 12.f },    // böjt magasin
+			{ FVector(6.f, 4.f, 7.f),    FVector(10.f, 1.6f, 2.2f), 0.f },    // sikte
+		};
+		break;
+	default:
+		break;
+	}
+	// Pistol-komponenten är själva vapenkroppen; resten är extradelar
+	Pistol->SetVisibility(bWeaponOut && Parts.Num() > 0);
+	if (Parts.Num() > 0)
+	{
+		Pistol->SetRelativeLocation(Parts[0].C);
+		Pistol->SetRelativeRotation(FRotator(Parts[0].Pitch, 0, 0));
+		Pistol->SetRelativeScale3D(Parts[0].S / 100.f);
+	}
+	for (int32 k = 0; k < GunParts.Num(); ++k)
+	{
+		const bool bUse = bWeaponOut && Parts.IsValidIndex(k + 1);
+		GunParts[k]->SetVisibility(bUse);
+		if (!bUse) continue;
+		const FPart& P = Parts[k + 1];
+		GunParts[k]->SetRelativeLocation(P.C);
+		GunParts[k]->SetRelativeRotation(FRotator(P.Pitch, 0, 0));
+		GunParts[k]->SetRelativeScale3D(P.S / 100.f);
 	}
 }
 
@@ -232,6 +305,7 @@ void ASKPlayer::HolsterWeapon()
 {
 	bWeaponOut = false;
 	Weapon = 0;
+	ShowWeapon();
 	bAiming = false;
 	Pistol->SetVisibility(false);
 	UpdateSpeed();
@@ -260,7 +334,7 @@ void ASKPlayer::OnFire(const FInputActionValue& V)
 void ASKPlayer::OnFireHeld(const FInputActionValue& V)
 {
 	// Kulsprutepistolen skjuter så länge man håller in knappen
-	if (Weapon == 2 && CanAct() && Controller) Shoot();
+	if ((Weapon == 2 || Weapon == 4) && CanAct() && Controller) Shoot();
 }
 
 void ASKPlayer::Shoot()
@@ -275,12 +349,13 @@ void ASKPlayer::Shoot()
 	{
 	case 2: FireCooldown = 0.09f; Spread = 1.8f; Strength = 260.f; Sound = TEXT("SFX_SMG"); break;
 	case 3: FireCooldown = 0.95f; Pellets = 7; Spread = 4.5f; Strength = 500.f; Sound = TEXT("SFX_Shotgun"); break;
+	case 4: FireCooldown = 0.11f; Spread = 1.0f; Strength = 450.f; Sound = TEXT("SFX_Rifle"); break;
 	default: FireCooldown = Level >= 3 ? 0.45f : (Level == 2 ? 0.3f : 0.22f); Strength = Level >= 3 ? 700.f : 350.f; break;
 	}
 	Flash->SetIntensity(30000.f);
 	SKAudio::PlayAt(this, Sound, GetActorLocation(), 1.f, FMath::FRandRange(0.95f, 1.05f), 9000.f);
 	// Lite rekyl i kameran
-	AddControllerPitchInput(-(Weapon == 3 ? 1.2f : 0.25f));
+	AddControllerPitchInput(-(Weapon == 3 ? 1.2f : (Weapon == 4 ? 0.35f : 0.25f)));
 
 	const FVector Start = Camera->GetComponentLocation();
 	const FRotator Aim = Controller->GetControlRotation();
@@ -293,7 +368,7 @@ void ASKPlayer::Shoot()
 		{
 			if (ASKPed* Ped = Cast<ASKPed>(H.GetActor()))
 			{
-				const float Dmg = Weapon == 3 ? 35.f : (Weapon == 2 ? 30.f : (Level >= 3 ? 100.f : (Level == 2 ? 60.f : 50.f)));
+				const float Dmg = Weapon == 4 ? 45.f : (Weapon == 3 ? 35.f : (Weapon == 2 ? 30.f : (Level >= 3 ? 100.f : (Level == 2 ? 60.f : 50.f))));
 				Ped->KnockDown(Dir * (Weapon == 3 ? 500.f : 300.f) + FVector(0, 0, 120.f), Dmg);
 			}
 			else if (ASKCar* C = Cast<ASKCar>(H.GetActor()))

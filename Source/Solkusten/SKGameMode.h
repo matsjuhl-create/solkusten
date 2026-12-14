@@ -39,6 +39,7 @@ public:
 	void NextRadio();
 	bool HasSMG() const { return bHasSMG; }
 	bool HasShotgun() const { return bHasShotgun; }
+	bool HasRifle() const { return bHasRifle; }
 	// Storkuppen: 0 = inget, 1 = stjäl flyktbilen, 2 = kör till banken, 3 = töm valvet, 4 = fly hem till villan
 	int32 GetHeistStage() const { return HeistStage; }
 	bool GetObjective(FString& Text, FVector& Where) const;
@@ -89,11 +90,11 @@ private:
 	int32 Wanted = 0;
 	float WantedCool = 0.f;
 	float BustedTime = 0.f;
-	int32 PistolLevel = 0;
+	int32 PistolLevel = 1;   // Pistol 19 har Bill från start
 	int32 RobShop = -1;
 	float RobProgress = 0.f;
 	int32 JobShop = -1;
-	bool bHasSMG = false, bHasShotgun = false;
+	bool bHasSMG = false, bHasShotgun = false, bHasRifle = true;   // automatkarbinen har Bill från start
 	int32 Radio = 0;            // 0 Palmviken FM, 1 Kustradion, 2 Natt-FM, 3 av
 	bool bWasInCar = false;
 	int32 HeistStage = 0, HeistBank = -1, PhoneCalls = 0;

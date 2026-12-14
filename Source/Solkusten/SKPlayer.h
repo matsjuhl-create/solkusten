@@ -48,6 +48,7 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UCameraComponent> Camera;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Pistol;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> Flash;
+	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GunParts;   // vapnets delar: pipa, kolv, magasin ...
 
 private:
 	void OnMove(const FInputActionValue& V);
@@ -86,7 +87,7 @@ private:
 	float Health = 100.f;
 	float FireCooldown = 0.f;
 	float StepTimer = 0.f;
-	int32 Weapon = 0;          // 0 inget, 1 pistol, 2 kulsprutepistol, 3 hagelgevär
+	int32 Weapon = 0;          // 0 inget, 1 pistol, 2 kulsprutepistol, 3 hagelgevär, 4 automatkarbin
 	int32 PunchCombo = 0;
 	float PunchHitIn = -1.f;
 	float CamDist = 330.f;

@@ -171,7 +171,7 @@ void ASKGameMode::SpawnWorld()
 		else Clerks.Add(nullptr);
 	}
 
-	Toast(TEXT("Välkommen till Palmviken, Bill! Tryck J för ett rånjobb. E = kliv in i bilen."), 8.f);
+	Toast(TEXT("Välkommen till Palmviken, Bill! Du har Pistol 19 och en automatkarbin – Q tar fram dem. J = rånjobb, E = bil."), 8.f);
 
 	// Bakgrundsmusik och stadsljud
 	if (USoundBase* M = SKAudio::Get(TEXT("MUS_Palmviken"))) Music = UGameplayStatics::SpawnSound2D(this, M, 0.22f);
@@ -549,6 +549,7 @@ bool ASKGameMode::TryShopInteract(ASKPlayer* Player)
 			Money -= O.Price;
 			if (O.Kind == 2) bHasSMG = true;
 			else if (O.Kind == 3) bHasShotgun = true;
+			else if (O.Kind == 4) bHasRifle = true;
 			else ++PistolLevel;
 			SKAudio::Play2D(this, TEXT("SFX_Cash"), 0.6f);
 			Toast(FString::Printf(TEXT("Du köpte %s! Q byter vapen, höger mus siktar, vänster skjuter."), O.Name), 6.f);
@@ -561,10 +562,11 @@ bool ASKGameMode::TryShopInteract(ASKPlayer* Player)
 bool ASKGameMode::NextGunOffer(FSKGunOffer& Out) const
 {
 	// Ordningen man kan köpa vapnen i
-	if (PistolLevel < 1) { Out = { TEXT("pistolen Kompakt"), 900, 1 }; return true; }
+	if (PistolLevel < 1) { Out = { TEXT("Pistol 19"), 900, 1 }; return true; }
 	if (!bHasSMG) { Out = { TEXT("kulsprutepistolen"), 2600, 2 }; return true; }
 	if (PistolLevel < 2) { Out = { TEXT("pistolen Standard"), 1800, 1 }; return true; }
 	if (!bHasShotgun) { Out = { TEXT("hagelgeväret"), 4200, 3 }; return true; }
+	if (!bHasRifle) { Out = { TEXT("automatkarbinen"), 5500, 4 }; return true; }
 	if (PistolLevel < 3) { Out = { TEXT("pistolen Tung"), 3200, 1 }; return true; }
 	return false;
 }

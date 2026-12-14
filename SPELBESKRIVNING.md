@@ -106,7 +106,7 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 | E | bil, dörrar, köpa |
 | R (håll) | råna |
 | Mellanslag | hoppa / handbroms |
-| Q | byt vapen (händer, pistol, kulsprutepistol, hagelgevär) |
+| Q | byt vapen (händer, Pistol 19, kulsprutepistol, hagelgevär, automatkarbin) |
 | Höger / vänster mus | sikta / skjut eller slå |
 | J | telefonen: rånjobb och Storkuppen. I bilen byter J radiokanal |
 | V | byt kamera |
@@ -123,3 +123,4 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 - **Strid:** utan vapen slår Bill med vänster musknapp (tre olika slag). I vapenaffären finns nu även kulsprutepistol och hagelgevär. Q byter mellan vapnen du äger.
 - **Storkuppen:** en kupp i fyra steg. Stjäl den svarta flyktbilen, kör till banken, töm valvet och fly hem till villan. Uppdraget visas överst på skärmen och som en lila prick på kartan.
 - **Bilradio:** J i bilen byter mellan tre kanaler eller stänger av radion.
+- **Vapen:** Bill har Pistol 19 (kompakt 9 mm-pistol) och en automatkarbin från start. Automatkarbinen skjuter så länge man håller in knappen.
