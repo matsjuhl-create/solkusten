@@ -124,3 +124,4 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 - **Storkuppen:** en kupp i fyra steg. Stjäl den svarta flyktbilen, kör till banken, töm valvet och fly hem till villan. Uppdraget visas överst på skärmen och som en lila prick på kartan.
 - **Bilradio:** J i bilen byter mellan tre kanaler eller stänger av radion.
 - **Vapen:** Bill har Pistol 19 (kompakt 9 mm-pistol) och en automatkarbin från start. Automatkarbinen skjuter så länge man håller in knappen.
+- **Kroppshållning:** Bill håller vapnen med båda händerna. Pistolen hålls framför bröstet, och kolven på gevären ligger mot axeln. Siktar man sträcks armarna ut. Slagsmålet går slag, slag, spark.

@@ -12,6 +12,7 @@ class UCameraComponent;
 class UStaticMeshComponent;
 class UPointLightComponent;
 class ASKCar;
+class USKPoseMesh;
 
 UENUM()
 enum class ESKPlayerState : uint8 { OnFoot, WalkToDoor, OpenDoor, GetIn, InCar, GetOut, Down };
@@ -49,6 +50,8 @@ public:
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UStaticMeshComponent> Pistol;
 	UPROPERTY(VisibleAnywhere) TObjectPtr<UPointLightComponent> Flash;
 	UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> GunParts;   // vapnets delar: pipa, kolv, magasin ...
+	UPROPERTY() TObjectPtr<USceneComponent> GunRoot;                  // vapnet placeras här, händerna tar tag i det
+	UPROPERTY() TObjectPtr<USKPoseMesh> PoseMesh;                     // skelettet som armar och ben vrids på
 
 private:
 	void OnMove(const FInputActionValue& V);
@@ -68,6 +71,7 @@ private:
 	void Punch();
 	void DoPunchHit();
 	void ShowWeapon();
+	void DrivePose(USKPoseMesh* M);
 	void OnAim(const FInputActionValue& V);
 	void OnAimDone(const FInputActionValue& V);
 	void OnWeapon(const FInputActionValue& V);
@@ -90,6 +94,10 @@ private:
 	int32 Weapon = 0;          // 0 inget, 1 pistol, 2 kulsprutepistol, 3 hagelgevär, 4 automatkarbin
 	int32 PunchCombo = 0;
 	float PunchHitIn = -1.f;
+	float KickTime = -1.f;          // >= 0 medan Bill sparkar
+	bool bKickHit = false;
+	double LastPunchAt = -10.0;
+	float AimAlpha = 0.f;           // 0 = vapnet sänkt framför kroppen, 1 = siktar
 	float CamDist = 330.f;
 	int32 CamStep = 1;
 	FVector MeshOffset = FVector(0, 0, -96.f);

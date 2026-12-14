@@ -6,6 +6,7 @@
 #include "SKPlayerController.h"
 #include "SKAudio.h"
 #include "SKCrowd.h"
+#include "SKPoseMesh.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -91,11 +92,16 @@ void ASKPlayer::BeginPlay()
 		UMaterialInterface* Black = SKMat::Surface(this, FLinearColor(0.025f, 0.025f, 0.03f), 0.6f, 0.4f);
 		UMaterialInterface* Polymer = SKMat::Surface(this, FLinearColor(0.04f, 0.04f, 0.045f), 0.f, 0.75f);
 		Pistol->SetMaterial(0, Black);
+		// Vapnet sitter inte fast i handen: det placeras framför Bill och händerna tar tag i det
+		GunRoot = NewObject<USceneComponent>(this, TEXT("GunRoot"));
+		GunRoot->SetupAttachment(GetCapsuleComponent());
+		GunRoot->RegisterComponent();
+		Pistol->AttachToComponent(GunRoot, FAttachmentTransformRules::KeepRelativeTransform);
 		// Vapnets övriga delar byggs av små lådor som sitter i höger hand
 		for (int32 k = 0; k < 7; ++k)
 		{
 			UStaticMeshComponent* Part = NewObject<UStaticMeshComponent>(this);
-			Part->SetupAttachment(GetMesh(), TEXT("hand_r"));
+			Part->SetupAttachment(GunRoot);
 			Part->SetStaticMesh(Cube);
 			Part->SetMaterial(0, k % 2 ? Polymer : Black);
 			Part->SetCollisionEnabled(ECollisionEnabled::NoCollision);
@@ -117,6 +123,25 @@ void ASKPlayer::BeginPlay()
 	}
 	// Bill blir en riktig person (samma utseende varje gång)
 	Look = SKCrowd::Dress(this, 24072, true);
+
+	// Ett eget skelett som följer animationen men där spelet kan vrida armar och ben
+	PoseMesh = NewObject<USKPoseMesh>(this, TEXT("PoseMesh"));
+	PoseMesh->SetupAttachment(GetMesh());
+	PoseMesh->RegisterComponent();
+	PoseMesh->Init(GetMesh());
+	PoseMesh->SetHiddenInGame(true);
+	PoseMesh->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
+	PoseMesh->Override = [this](USKPoseMesh* M) { DrivePose(M); };
+	if (Look)
+	{
+		TArray<USkeletalMeshComponent*> Comps;
+		Look->GetComponents(Comps);
+		for (USkeletalMeshComponent* C : Comps)
+		{
+			C->SetLeaderPoseComponent(PoseMesh);
+			PoseMesh->AddFollower(C);
+		}
+	}
 }
 
 void ASKPlayer::EndPlay(const EEndPlayReason::Type Reason)
@@ -285,7 +310,7 @@ void ASKPlayer::ShowWeapon()
 	Pistol->SetVisibility(bWeaponOut && Parts.Num() > 0);
 	if (Parts.Num() > 0)
 	{
-		Pistol->SetRelativeLocation(Parts[0].C);
+		Pistol->SetRelativeLocation(Parts[0].C - FVector(0, 4.f, 0));
 		Pistol->SetRelativeRotation(FRotator(Parts[0].Pitch, 0, 0));
 		Pistol->SetRelativeScale3D(Parts[0].S / 100.f);
 	}
@@ -295,7 +320,7 @@ void ASKPlayer::ShowWeapon()
 		GunParts[k]->SetVisibility(bUse);
 		if (!bUse) continue;
 		const FPart& P = Parts[k + 1];
-		GunParts[k]->SetRelativeLocation(P.C);
+		GunParts[k]->SetRelativeLocation(P.C - FVector(0, 4.f, 0));
 		GunParts[k]->SetRelativeRotation(FRotator(P.Pitch, 0, 0));
 		GunParts[k]->SetRelativeScale3D(P.S / 100.f);
 	}
@@ -386,9 +411,23 @@ void ASKPlayer::Shoot()
 
 void ASKPlayer::Punch()
 {
-	if (FireCooldown > 0.f) return;
+	if (FireCooldown > 0.f || KickTime >= 0.f) return;
 	FireCooldown = 0.55f;
-	PunchCombo = (PunchCombo + 1) % 3;
+	// Kombination: slag, slag, spark. Väntar man för länge börjar den om.
+	const double Now = GetWorld()->GetTimeSeconds();
+	PunchCombo = (Now - LastPunchAt > 1.3) ? 0 : (PunchCombo + 1) % 3;
+	LastPunchAt = Now;
+	if (PunchCombo == 2)
+	{
+		if (Controller) SetActorRotation(FRotator(0.f, Controller->GetControlRotation().Yaw, 0.f));
+		KickTime = 0.f;
+		bKickHit = true;
+		FireCooldown = 0.7f;
+		SKAudio::PlayAt(this, TEXT("SFX_Whoosh"), GetActorLocation(), 0.8f, 0.8f, 1500.f);
+		PunchHitIn = 0.24f;
+		return;
+	}
+	bKickHit = false;
 	static const TCHAR* Anims[] = {
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_01.MM_Attack_01"),
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Attack/MM_Attack_02.MM_Attack_02"),
@@ -416,9 +455,11 @@ void ASKPlayer::DoPunchHit()
 		ASKPed* Ped = *It;
 		if (Ped->IsDown()) continue;
 		const FVector To = Ped->GetActorLocation() - Me;
-		if (To.Size2D() < 170.f && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.3f)
+		if (To.Size2D() < (bKickHit ? 200.f : 170.f) && FVector::DotProduct(To.GetSafeNormal2D(), Fwd) > 0.3f)
 		{
-			Ped->KnockDown(Fwd * 380.f + FVector(0, 0, 220.f), 35.f);
+			// Sparken är hårdare än slagen
+			if (bKickHit) Ped->KnockDown(Fwd * 650.f + FVector(0, 0, 260.f), 50.f);
+			else Ped->KnockDown(Fwd * 380.f + FVector(0, 0, 220.f), 35.f);
 			bHit = true;
 		}
 	}
@@ -667,10 +708,86 @@ void ASKPlayer::Tick(float DeltaSeconds)
 
 	// Sikte: vrid kroppen mot kameran och dra in kameran över axeln
 	UCharacterMovementComponent* M = GetCharacterMovement();
-	M->bOrientRotationToMovement = !bAiming;
-	bUseControllerRotationYaw = bAiming;
+	// Med vapnet framme vänder sig Bill dit kameran tittar (som i verkligheten håller han vapnet framför sig)
+	const bool bFaceCam = (bAiming || bWeaponOut) && State == ESKPlayerState::OnFoot;
+	M->bOrientRotationToMovement = !bFaceCam;
+	bUseControllerRotationYaw = bFaceCam;
+	AimAlpha = FMath::FInterpTo(AimAlpha, bAiming ? 1.f : 0.f, DeltaSeconds, 10.f);
+	if (KickTime >= 0.f)
+	{
+		KickTime += DeltaSeconds;
+		if (KickTime > 0.6f) KickTime = -1.f;
+	}
 	const float WantLen = bAiming ? 160.f : CamDist;
 	Boom->TargetArmLength = FMath::FInterpTo(Boom->TargetArmLength, WantLen, DeltaSeconds, 8.f);
 	Boom->SocketOffset = FMath::VInterpTo(Boom->SocketOffset, bAiming ? FVector(0, 70.f, 65.f) : FVector(0, 45.f, 55.f), DeltaSeconds, 8.f);
 	Camera->SetFieldOfView(FMath::FInterpTo(Camera->FieldOfView, bAiming ? 62.f : (bSprint && GetVelocity().Size2D() > 500.f ? 84.f : 78.f), DeltaSeconds, 6.f));
+}
+
+// ---------------------------------------------------------------- kroppshållning
+
+void ASKPlayer::DrivePose(USKPoseMesh* M)
+{
+	if (State != ESKPlayerState::OnFoot || !GetMesh() || GetMesh()->IsSimulatingPhysics()) return;
+	const FVector Up = FVector::UpVector;
+	const FVector Right = GetActorRightVector();
+	const FVector Fwd = GetActorForwardVector();
+	const FVector Chest = GetActorLocation() + Up * 32.f;   // bröstbenet (kapselns mitt är vid höften)
+
+	// --- Vapnet med båda händerna
+	if (bWeaponOut && Weapon > 0 && GunRoot)
+	{
+		const bool bLong = Weapon >= 2;   // kulsprutepistol, hagelgevär och automatkarbin har kolv
+		FRotator Aim = Controller ? Controller->GetControlRotation() : GetActorRotation();
+		Aim.Pitch = FMath::Clamp(FRotator::NormalizeAxis(Aim.Pitch), -55.f, 55.f);
+		Aim.Yaw = GetActorRotation().Yaw + FMath::Clamp(FRotator::NormalizeAxis(Aim.Yaw - GetActorRotation().Yaw), -30.f, 30.f);
+		// Sänkt läge: pipan pekar snett ner framför kroppen
+		FRotator Low = FRotator(bLong ? -28.f : -40.f, GetActorRotation().Yaw + (bLong ? -12.f : 0.f), 0.f);
+		const FQuat Q = FQuat::Slerp(Low.Quaternion(), Aim.Quaternion(), AimAlpha);
+		const FRotator R = Q.Rotator();
+
+		// Var på vapnet händerna och axeln sitter (vapnets egna koordinater: X framåt, Z upp)
+		FVector Grip, Fore, Stock;
+		switch (Weapon)
+		{
+		case 2:  Grip = FVector(-2.f, 0, -5.f); Fore = FVector(10.f, 0, -1.f); Stock = FVector(-19.f, 0, 1.f); break;
+		case 3:  Grip = FVector(-3.f, 0, -5.f); Fore = FVector(24.f, 0, -1.f); Stock = FVector(-31.f, 0, -1.f); break;
+		case 4:  Grip = FVector(-2.f, 0, -6.f); Fore = FVector(24.f, 0, -1.5f); Stock = FVector(-30.f, 0, 0.f); break;
+		default: Grip = FVector(-4.5f, 0, -4.f); Fore = Grip; Stock = Grip; break;
+		}
+
+		FVector Root;
+		if (bLong)
+		{
+			// Kolven mot höger axel
+			const FVector Shoulder = Chest + Right * 15.f + Up * FMath::Lerp(8.f, 14.f, AimAlpha) + Fwd * 4.f;
+			Root = Shoulder - Q.RotateVector(Stock);
+		}
+		else
+		{
+			// Pistolen hålls framför bröstet, armarna sträcks ut när man siktar
+			const FVector GripAt = Chest + Right * 4.f + Up * FMath::Lerp(-4.f, 12.f, AimAlpha) + Q.GetForwardVector() * FMath::Lerp(30.f, 48.f, AimAlpha);
+			Root = GripAt - Q.RotateVector(Grip);
+		}
+		GunRoot->SetWorldLocationAndRotation(Root, R);
+
+		// Handlederna sitter en bit bakom greppet
+		const FVector RightWrist = Root + Q.RotateVector(Grip + FVector(-7.f, 1.5f, 2.f));
+		const FVector LeftWrist = bLong
+			? Root + Q.RotateVector(Fore + FVector(-6.f, -3.f, -3.f))
+			: Root + Q.RotateVector(Grip + FVector(-6.f, -5.f, 0.f));
+		M->TwoBoneIK(TEXT("upperarm_r"), TEXT("lowerarm_r"), TEXT("hand_r"), RightWrist, Chest + Right * 45.f - Up * 40.f - Fwd * 10.f);
+		M->TwoBoneIK(TEXT("upperarm_l"), TEXT("lowerarm_l"), TEXT("hand_l"), LeftWrist, Chest - Right * 45.f - Up * 45.f - Fwd * 5.f);
+	}
+
+	// --- Sparken: höger ben svingar fram och upp och tillbaka
+	if (KickTime >= 0.f)
+	{
+		const float T = FMath::Clamp(KickTime / 0.6f, 0.f, 1.f);
+		const float F = FMath::Sin(T * PI);                       // 0 -> 1 -> 0
+		const float Snap = FMath::Pow(F, 0.6f);                   // snabb ut, lugnare tillbaka
+		const FVector Hip = M->GetBoneLocationByName(TEXT("thigh_r"), EBoneSpaces::WorldSpace);
+		const FVector Foot = Hip + Fwd * (10.f + 85.f * Snap) + Up * (-88.f + 72.f * Snap) + Right * 3.f;
+		M->TwoBoneIK(TEXT("thigh_r"), TEXT("calf_r"), TEXT("foot_r"), Foot, Hip + Fwd * 80.f + Up * 10.f);
+	}
 }
