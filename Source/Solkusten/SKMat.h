@@ -17,5 +17,7 @@ namespace SKMat
 	SOLKUSTEN_API UMaterialInstanceDynamic* Paving(UObject* Outer, const FLinearColor& Color, float Tile = 60.f);
 	SOLKUSTEN_API UMaterialInstanceDynamic* Asphalt(UObject* Outer);
 	SOLKUSTEN_API UMaterialInstanceDynamic* Ocean(UObject* Outer);
+	// Lövkort med en bild av blad (T_SK_LeafCluster eller T_SK_PalmFrond)
+	SOLKUSTEN_API UMaterialInstanceDynamic* LeafCard(UObject* Outer, const TCHAR* Texture, const FLinearColor& Tint);
 	SOLKUSTEN_API UMaterialInstanceDynamic* Leaf(UObject* Outer, const FLinearColor& A, const FLinearColor& B);
 }

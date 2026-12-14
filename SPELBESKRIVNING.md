@@ -125,3 +125,14 @@ Nuvarande version har en egen stad byggd med kod, riktiga bilar och människor f
 - **Bilradio:** J i bilen byter mellan tre kanaler eller stänger av radion.
 - **Vapen:** Bill har Standard-pistolen och en automatkarbin från start. Automatkarbinen skjuter så länge man håller in knappen.
 - **Kroppshållning:** Bill håller vapnen med båda händerna. Pistolen hålls framför bröstet, och kolven på gevären ligger mot axeln. Siktar man sträcks armarna ut. Slagsmålet går slag, slag, spark.
+
+## Uppdatering – Kaj, poliser, granater och skador
+- Huvudpersonen heter **Kaj**, är alltid en man och börjar i t-shirt och shorts. **K** byter mellan 8 klädstilar.
+- Kameran kan snurras runt Kaj så man ser honom framifrån. Kaj syns bakom ratten, och förare syns i andra bilar (även poliser).
+- Parkerade bilar står på marken.
+- Vapen hålls med riktigt grepp (fingrar runt kolven). Slag: jabb + kross, tredje slaget en spark.
+- Skjutna personer haltar, stönar och ligger kvar på marken (inget blod – damm och träffeffekter i stället).
+- Poliser i uniform och keps kliver ur polisbilen, springer efter Kaj och kan gripa honom.
+- **Tab** = vapenhjul (tiden saktas ner), **G** = handgranat (5 från start, fler i vapenaffären).
+- Fönster krossas när man skjuter, kulhål i väggar, sprickor och bråte när bilar krockar med hus, sotmärken efter granater.
+- Träd och palmer har lövkort med riktiga blad i stället för solida gröna klot.

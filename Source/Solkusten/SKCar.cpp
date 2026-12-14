@@ -1,4 +1,5 @@
 ﻿#include "SKCar.h"
+#include "SKFx.h"
 #include "SKCity.h"
 #include "SKMat.h"
 #include "SKPlayer.h"
@@ -666,6 +667,14 @@ FVector ASKCar::GetDoorStandPoint(int32 Side) const
 	return FVector(P.X, P.Y, GetActorLocation().Z - (Height - Ride) * 0.5f - Ride);
 }
 
+FVector ASKCar::GetSeatHip() const
+{
+	// Bilens mitt ligger halvvägs upp i karossen; sätet sitter en bit ovanför golvet, till vänster
+	const float HalfZ = (Height - Ride) * 0.5f;
+	const float GroundZ = -(Ride + HalfZ + 1.f);
+	return GetActorTransform().TransformPosition(FVector(-Len * 0.05f, -Wid * 0.2f, GroundZ + Height * 0.36f));
+}
+
 FVector ASKCar::GetSeatPoint() const
 {
 	return GetActorTransform().TransformPosition(FVector(-20.f, -36.f, 0.f));
@@ -697,6 +706,8 @@ void ASKCar::Tick(float DeltaSeconds)
 	else if (Mode == ESKCarMode::Parked)
 	{
 		Throttle = 0.f; Steer = 0.f;
+		// Parkerade bilar ska stå med hjulen på marken, inte sväva
+		if (GroundSnaps < 3 && FollowGround(10.f)) ++GroundSnaps;
 	}
 
 	if (Mode != ESKCarMode::Parked || FMath::Abs(Speed) > 1.f)
@@ -813,6 +824,15 @@ void ASKCar::MoveWithCollision(const FVector& Delta, float Dt)
 				if (Mode == ESKCarMode::Player && OtherCar->IsPolice()) GM->AddWanted(1, TEXT("Du krockade med polisen!"));
 			}
 		}
+		else if (Into > 450.f && FMath::Abs(Hit.ImpactNormal.Z) < 0.5f)
+		{
+			// Krock med ett hus: sprickor i väggen, betongbitar, damm – och skyltfönster som går sönder
+			const float K = FMath::Clamp(Into / 1500.f, 0.3f, 1.5f);
+			SKFX::Burst(GetWorld(), ESKFx::Debris, Hit.ImpactPoint, Hit.ImpactNormal, K);
+			SKFX::Mark(GetWorld(), 3, Hit.ImpactPoint, Hit.ImpactNormal, FVector2D(90.f, 90.f) * K, 300.f);
+			FHitResult Wall = Hit;
+			SKFX::HitBuilding(GetWorld(), Wall, false);
+		}
 	}
 	// Studsa lite och glid längs väggen
 	const FVector NewVel = Vel + Nrm * Into * (Into > 600.f ? 1.25f : 1.05f);
@@ -823,7 +843,7 @@ void ASKCar::MoveWithCollision(const FVector& Delta, float Dt)
 	if (!Slide.IsNearlyZero()) SetActorLocation(GetActorLocation() + Slide + Nrm * 2.f, true);
 }
 
-void ASKCar::FollowGround(float Dt)
+bool ASKCar::FollowGround(float Dt)
 {
 	const FVector Loc = GetActorLocation();
 	const float HalfZ = (Height - Ride) * 0.5f;
@@ -844,7 +864,7 @@ void ASKCar::FollowGround(float Dt)
 	const bool bB = GroundAt(Loc - Fwd * WheelBase * 0.5f, ZB);
 	const bool bL = GroundAt(Loc - Right * Wid * 0.4f, ZL);
 	const bool bR = GroundAt(Loc + Right * Wid * 0.4f, ZR);
-	if (!bC && !(bF && bB)) return;
+	if (!bC && !(bF && bB)) return false;
 	const float Ground = (bF && bB) ? FMath::Max((ZF + ZB) * 0.5f, bC ? ZC : -1e6f) : ZC;
 	const float WantZ = Ground + Ride + HalfZ + 1.f;
 	FVector NewLoc = Loc;
@@ -854,6 +874,7 @@ void ASKCar::FollowGround(float Dt)
 	const float GroundRoll = (bL && bR) ? FMath::RadiansToDegrees(FMath::Atan2(ZR - ZL, Wid * 0.8f)) : 0.f;
 	const FRotator VisRot(GroundPitch + BodyPitch * -1.f, 0.f, -GroundRoll + BodyRoll);
 	Visual->SetRelativeRotation(FMath::RInterpTo(Visual->GetRelativeRotation(), VisRot, Dt, 10.f));
+	return true;
 }
 
 float ASKCar::ObstacleAhead(float Range) const
@@ -943,6 +964,52 @@ void ASKCar::TickPolice(float Dt)
 	const FVector Pos = GetActorLocation();
 	const FVector To = Target->GetActorLocation() - Pos;
 	const float Dist = To.Size2D();
+
+	// Poliserna kliver ur när de är nära och spelaren står still eller går
+	ASKCar* TargetCar = Cast<ASKCar>(Target);
+	const float TargetSpeed = TargetCar ? FMath::Abs(TargetCar->GetSpeed()) : Target->GetVelocity().Size2D();
+	if (bCopsOut)
+	{
+		CopsOutTime += Dt;
+		Throttle = FMath::Clamp(-Speed / 300.f, -1.f, 1.f);
+		Steer = 0.f;
+		int32 Alive = 0;
+		for (const TWeakObjectPtr<ASKPed>& C : Cops) if (C.IsValid() && !C->IsDown()) ++Alive;
+		// Spelaren kör iväg: poliserna hoppar in igen och jakten fortsätter
+		if ((Dist > 2600.f && CopsOutTime > 3.f) || Alive == 0)
+		{
+			for (const TWeakObjectPtr<ASKPed>& C : Cops)
+			{
+				if (C.IsValid() && !C->IsDown() && FVector::Dist2D(C->GetActorLocation(), Pos) < 2500.f) C->Destroy();
+			}
+			Cops.Reset();
+			bCopsOut = false;
+			if (Alive == 0 && CopsOutTime > 1.f) SetMode(ESKCarMode::Parked);   // båda poliserna är utslagna
+		}
+		return;
+	}
+	if (Dist < 1500.f && TargetSpeed < (TargetCar ? 250.f : 700.f))
+	{
+		if (FMath::Abs(Speed) > 60.f)
+		{
+			Throttle = FMath::Clamp(-Speed / 300.f, -1.f, 1.f);   // bromsa in
+			Steer = 0.f;
+			return;
+		}
+		if (ASKGameMode* GM = SKGetGameMode(this))
+		{
+			for (int32 Side = -1; Side <= 1; Side += 2)
+			{
+				if (ASKPed* Cop = GM->SpawnCop(this, Side)) Cops.Add(Cop);
+			}
+			SetDoorOpen(-1, true);
+			SetDoorOpen(1, true);
+			bCopsOut = Cops.Num() > 0;
+			CopsOutTime = 0.f;
+		}
+		Throttle = 0.f;
+		return;
+	}
 	const float WantYaw = To.Rotation().Yaw;
 	float DeltaYaw = FMath::FindDeltaAngleDegrees(Yaw, WantYaw);
 

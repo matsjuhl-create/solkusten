@@ -36,10 +36,13 @@ public:
 	void OnPlayerTakesCar(ASKCar* Car);
 	bool TryShopInteract(ASKPlayer* Player);
 	void PhoneJob();
+	class ASKPed* SpawnCop(ASKCar* FromCar, int32 Side);
 	void NextRadio();
 	bool HasSMG() const { return bHasSMG; }
 	bool HasShotgun() const { return bHasShotgun; }
 	bool HasRifle() const { return bHasRifle; }
+	int32 GetGrenades() const { return Grenades; }
+	bool UseGrenade() { if (Grenades <= 0) return false; --Grenades; return true; }
 	// Storkuppen: 0 = inget, 1 = stjäl flyktbilen, 2 = kör till banken, 3 = töm valvet, 4 = fly hem till villan
 	int32 GetHeistStage() const { return HeistStage; }
 	bool GetObjective(FString& Text, FVector& Where) const;
@@ -76,6 +79,9 @@ private:
 	UPROPERTY() TArray<TObjectPtr<ASKCar>> Traffic;
 	UPROPERTY() TArray<TObjectPtr<ASKCar>> Police;
 	UPROPERTY() TArray<TObjectPtr<ASKPed>> Peds;
+	UPROPERTY() TArray<TObjectPtr<class ASKDriver>> Drivers;
+	float DriverTimer = 0.f;
+	void TickDrivers();
 	UPROPERTY() TArray<TObjectPtr<ASKPed>> Clerks;
 	UPROPERTY() TObjectPtr<UAudioComponent> Music;
 	UPROPERTY() TObjectPtr<UAudioComponent> CityAmb;
@@ -94,7 +100,8 @@ private:
 	int32 RobShop = -1;
 	float RobProgress = 0.f;
 	int32 JobShop = -1;
-	bool bHasSMG = false, bHasShotgun = false, bHasRifle = true;   // automatkarbinen har Bill från start
+	bool bHasSMG = false, bHasShotgun = false, bHasRifle = true;
+	int32 Grenades = 5;   // Kaj börjar med fem handgranater   // automatkarbinen har Bill från start
 	int32 Radio = 0;            // 0 Palmviken FM, 1 Kustradion, 2 Natt-FM, 3 av
 	bool bWasInCar = false;
 	int32 HeistStage = 0, HeistBank = -1, PhoneCalls = 0;

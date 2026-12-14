@@ -190,7 +190,7 @@ void ASKCity::BeginPlay()
 	Roofs = MakeHISM(Cube, SKMat::Surface(this, Hex(0x77746E), 0.f, 0.9f), true);
 	RoofStuff = MakeHISM(Cube, SKMat::Surface(this, Hex(0xA4A7AA), 0.6f, 0.45f), true);
 	Trunks = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x8A6E4E), 0.f, 0.95f), true);
-	Leaves = MakeHISM(Cone, SKMat::Leaf(this, Hex(0x22481A), Hex(0x4A6222)), false);
+	Leaves = MakeHISM(Plane, SKMat::LeafCard(this, TEXT("T_SK_PalmFrond"), FLinearColor(0.95f, 1.f, 0.85f)), false);
 	Poles = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x3A3D40), 0.7f, 0.4f), true);
 	LampMat = SKMat::Glow(this, Hex(0xFFD9A0), 0.5f);
 	LampHeads = MakeHISM(Cube, LampMat, false, false);
@@ -207,7 +207,7 @@ void ASKCity::BeginPlay()
 	Bins = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1F3B2B), 0.4f, 0.6f), true);
 	Benches = MakeHISM(Cube, SKMat::Surface(this, Hex(0x7A5234), 0.f, 0.8f), true);
 	ShelterGlass = MakeHISM(Cube, SKMat::Surface(this, Hex(0x9EC4D0), 0.6f, 0.05f), true, false);
-	TreeCrowns = MakeHISM(Sphere, SKMat::Leaf(this, Hex(0x1B3812), Hex(0x33521C)), false);
+	TreeCrowns = MakeHISM(Plane, SKMat::LeafCard(this, TEXT("T_SK_LeafCluster"), FLinearColor(0.85f, 0.95f, 0.8f)), false);
 	Manholes = MakeHISM(Cyl, SKMat::Surface(this, Hex(0x1A1A1C), 0.7f, 0.5f), false, false);
 	{
 		const FLinearColor AwnC[] = { Hex(0xC0392B), Hex(0x1F6F8B), Hex(0x2E8B57), Hex(0xF2C14E), Hex(0x2C2C2C), Hex(0xE67E9A) };
@@ -687,21 +687,22 @@ void ASKCity::BuildPalm(const FVector& At, float Scale)
 	const FVector Top = P;
 	AddInst(Trunks, Top + FVector(0, 0, 10.f), FVector(55.f, 55.f, 50.f) * Scale);
 
-	// Palmblad: två varv, varje blad går först utåt och böjer sedan ner
+	// Palmblad: platta blad med en bild av småblad, i två varv. De inre pekar uppåt, de yttre hänger ner.
 	const float Yaw0 = Rand.FRandRange(0.f, 360.f);
-	for (int32 k = 0; k < 13; ++k)
+	const int32 NF = 14;
+	for (int32 k = 0; k < NF; ++k)
 	{
-		const bool bInner = k >= 8;
-		const float LeafYaw = Yaw0 + k * (bInner ? 72.f : 45.f) + (bInner ? 20.f : 0.f);
+		const bool bInner = k >= 9;
+		const float LeafYaw = Yaw0 + (bInner ? (k - 9) * 72.f + 20.f : k * 40.f) + Rand.FRandRange(-8.f, 8.f);
 		const FVector Out = FRotator(0, LeafYaw, 0).Vector();
-		const float Rise = bInner ? 0.55f : Rand.FRandRange(0.05f, 0.25f);
-		const float L1 = (bInner ? 180.f : 230.f) * Scale;
-		const float L2 = (bInner ? 170.f : 260.f) * Scale;
-		const FVector D1 = (Out + FVector(0, 0, Rise)).GetSafeNormal();
-		const FVector D2 = (Out + FVector(0, 0, Rise - Rand.FRandRange(0.7f, 1.1f))).GetSafeNormal();
-		const FVector Mid = Top + D1 * L1;
-		AddInst(Leaves, Top + D1 * L1 * 0.5f, FVector(70.f * Scale, 10.f * Scale, L1 + 20.f), FRotationMatrix::MakeFromZX(D1, FVector::UpVector).Rotator());
-		AddInst(Leaves, Mid + D2 * L2 * 0.5f, FVector(62.f * Scale, 8.f * Scale, L2), FRotationMatrix::MakeFromZX(D2, FVector::UpVector).Rotator());
+		const float Rise = bInner ? Rand.FRandRange(0.35f, 0.7f) : Rand.FRandRange(-0.45f, 0.05f);
+		const FVector Dir = (Out + FVector(0, 0, Rise)).GetSafeNormal();
+		const FVector Side = FVector::CrossProduct(FVector::UpVector, Out).GetSafeNormal();
+		const float L = (bInner ? 260.f : 380.f) * Scale * Rand.FRandRange(0.85f, 1.1f);
+		const float W = (bInner ? 80.f : 115.f) * Scale;
+		// Bladet vrids lite kring sin egen axel, som riktiga palmblad
+		const FRotator R = FRotationMatrix::MakeFromXY(Dir, Side).Rotator() + FRotator(0, 0, Rand.FRandRange(-25.f, 25.f));
+		AddInst(Leaves, Top + Dir * L * 0.5f, FVector(L, W, 100.f), R);
 	}
 }
 

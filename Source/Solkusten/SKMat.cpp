@@ -1,4 +1,5 @@
 ﻿#include "SKMat.h"
+#include "Engine/Texture.h"
 #include "Materials/MaterialInterface.h"
 #include "Materials/MaterialInstanceDynamic.h"
 
@@ -15,7 +16,7 @@ namespace
 		return Cache.Get();
 	}
 
-	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat, BuildingMat, PavingMat, AsphaltMat, OceanMat, LeafMat;
+	TWeakObjectPtr<UMaterialInterface> SurfaceMat, GlowMat, GroundMat, FacadeMat, FallbackMat, BuildingMat, PavingMat, AsphaltMat, OceanMat, LeafMat, LeafCardMat;
 
 	UMaterialInstanceDynamic* FromFallback(UObject* Outer, const FLinearColor& Color)
 	{
@@ -143,4 +144,18 @@ UMaterialInstanceDynamic* SKMat::Leaf(UObject* Outer, const FLinearColor& A, con
 		return D;
 	}
 	return Ground(Outer, A, B, 0.7f);
+}
+
+UMaterialInstanceDynamic* SKMat::LeafCard(UObject* Outer, const TCHAR* Texture, const FLinearColor& Tint)
+{
+	UMaterialInterface* M = Get(LeafCardMat, TEXT("/Game/Solkusten/Materials/M_SK_LeafCard.M_SK_LeafCard"));
+	UTexture* T = LoadObject<UTexture>(nullptr, *FString::Printf(TEXT("/Game/Solkusten/Textures/%s.%s"), Texture, Texture), nullptr, LOAD_NoWarn | LOAD_Quiet);
+	if (M && T)
+	{
+		UMaterialInstanceDynamic* D = UMaterialInstanceDynamic::Create(M, Outer);
+		D->SetTextureParameterValue(TEXT("Tex"), T);
+		D->SetVectorParameterValue(TEXT("Tint"), Tint);
+		return D;
+	}
+	return Leaf(Outer, Tint * 0.25f, Tint * 0.4f);
 }

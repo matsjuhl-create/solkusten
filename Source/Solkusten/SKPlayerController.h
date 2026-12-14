@@ -33,6 +33,9 @@ public:
 	UPROPERTY() TObjectPtr<UInputAction> Aim;       // höger musknapp
 	UPROPERTY() TObjectPtr<UInputAction> Weapon;    // Q – plocka fram/stoppa undan pistolen
 	UPROPERTY() TObjectPtr<UInputAction> CameraView;// V – byt kameraavstånd
+	UPROPERTY() TObjectPtr<UInputAction> Outfit;    // K – byt kläder
+	UPROPERTY() TObjectPtr<UInputAction> Grenade;   // G – kasta handgranat
+	UPROPERTY() TObjectPtr<UInputAction> Wheel;     // Tab (håll) – vapenhjul
 
 private:
 	void BuildInput();

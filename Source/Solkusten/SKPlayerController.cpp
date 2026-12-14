@@ -57,6 +57,9 @@ void ASKPlayerController::BuildInput()
 	Aim = MakeAction(this, TEXT("IA_Aim"), EInputActionValueType::Boolean);
 	Weapon = MakeAction(this, TEXT("IA_Weapon"), EInputActionValueType::Boolean);
 	CameraView = MakeAction(this, TEXT("IA_Camera"), EInputActionValueType::Boolean);
+	Outfit = MakeAction(this, TEXT("IA_Outfit"), EInputActionValueType::Boolean);
+	Grenade = MakeAction(this, TEXT("IA_Grenade"), EInputActionValueType::Boolean);
+	Wheel = MakeAction(this, TEXT("IA_Wheel"), EInputActionValueType::Boolean);
 
 	auto Swizzle = [this]() { UInputModifierSwizzleAxis* M = NewObject<UInputModifierSwizzleAxis>(this); M->Order = EInputAxisSwizzle::YXZ; return M; };
 	auto Negate = [this](bool X, bool Y) { UInputModifierNegate* M = NewObject<UInputModifierNegate>(this); M->bX = X; M->bY = Y; M->bZ = false; return M; };
@@ -107,6 +110,11 @@ void ASKPlayerController::BuildInput()
 	Context->MapKey(Weapon, EKeys::Gamepad_DPad_Left);
 	Context->MapKey(CameraView, EKeys::V);
 	Context->MapKey(CameraView, EKeys::Gamepad_Special_Left);
+	Context->MapKey(Outfit, EKeys::K);
+	Context->MapKey(Grenade, EKeys::G);
+	Context->MapKey(Grenade, EKeys::Gamepad_RightShoulder);
+	Context->MapKey(Wheel, EKeys::Tab);
+	Context->MapKey(Wheel, EKeys::Gamepad_DPad_Right);
 }
 
 void ASKPlayerController::AddContext()

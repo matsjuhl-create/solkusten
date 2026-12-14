@@ -50,6 +50,8 @@ public:
 	void SetDoorOpen(int32 Side, bool bOpen);
 	FVector GetDoorStandPoint(int32 Side) const;   // där man står när man öppnar dörren
 	FVector GetSeatPoint() const;
+	FVector GetSeatHip() const;           // där förarens höft sitter
+	float GetSteerInput() const { return Steer; }
 
 	// Förare
 	void PlayerEntered(ASKPlayer* Player);
@@ -58,6 +60,7 @@ public:
 	void SnapToRoad();
 	bool HasAIDriver() const { return bHasDriver; }
 	void SetHasDriver(bool b) { bHasDriver = b; }
+	bool CopsAreOut() const { return bCopsOut; }
 
 	// AI-väg (används av spelläget när bilen läggs ut)
 	void PlaceOnRoad(bool bNS, int32 Index, int32 Dir, float Along);
@@ -95,7 +98,8 @@ private:
 	void TickAI(float Dt);
 	void TickPolice(float Dt);
 	void TickVisuals(float Dt);
-	void FollowGround(float Dt);
+	bool FollowGround(float Dt);
+	int32 GroundSnaps = 0;   // parkerade bilar ställs ner på marken de första bildrutorna
 	void MoveWithCollision(const FVector& Delta, float Dt);
 
 	// Inmatning
@@ -141,6 +145,9 @@ private:
 	FLinearColor PaintColor = FLinearColor::White;
 	bool bPolice = false;
 	bool bHasDriver = false;
+	bool bCopsOut = false;
+	float CopsOutTime = 0.f;
+	TArray<TWeakObjectPtr<class ASKPed>> Cops;
 
 	// Fysik
 	float Speed = 0.f;          // cm/s framåt

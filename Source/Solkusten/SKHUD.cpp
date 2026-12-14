@@ -218,6 +218,26 @@ void ASKHUD::DrawHUD()
 		const float HP = FMath::Clamp(Pl->GetHealth() / 100.f, 0.f, 1.f);
 		DrawRect(FLinearColor(0, 0, 0, 0.5f), 40.f * U, H - 28.f * U, 260.f * U, 8.f * U);
 		DrawRect(FLinearColor(0.3f, 0.9f, 0.3f), 40.f * U, H - 28.f * U, 260.f * U * HP, 8.f * U);
+		// Vapenhjulet: sex fack runt mitten, det valda lyser
+		if (Pl->IsWheelOpen())
+		{
+			const float CX = W * 0.5f, CY = H * 0.5f, R = 190.f * U, Box = 118.f * U;
+			DrawRect(FLinearColor(0, 0, 0, 0.35f), 0, 0, W, H);
+			static const TCHAR* Names[] = { TEXT("Händer"), TEXT("Pistol"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär"), TEXT("Automatkarbin"), TEXT("Handgranat") };
+			for (int32 k = 0; k < 6; ++k)
+			{
+				const float A = FMath::DegreesToRadians(k * 60.f);
+				const float X = CX + FMath::Sin(A) * R, Y = CY - FMath::Cos(A) * R;
+				const bool bSel = Pl->GetWheelSelection() == k;
+				const bool bHave = Pl->HasSlot(k);
+				DrawRect(bSel ? FLinearColor(1.f, 0.55f, 0.15f, 0.85f) : FLinearColor(0.05f, 0.05f, 0.07f, 0.8f), X - Box * 0.5f, Y - Box * 0.35f, Box, Box * 0.7f);
+				FString Label = Names[k];
+				if (k == 5) Label += FString::Printf(TEXT(" (%d)"), GM->GetGrenades());
+				DrawShadowText(Label, X, Y - 10.f * U, bHave ? FLinearColor::White : FLinearColor(0.5f, 0.5f, 0.5f), 0.75f * U, true);
+				if (!bHave) DrawShadowText(TEXT("saknas"), X, Y + 12.f * U, FLinearColor(0.6f, 0.4f, 0.4f), 0.6f * U, true);
+			}
+			DrawShadowText(TEXT("Rör musen och släpp Tab"), CX, CY - 10.f * U, FLinearColor(1, 1, 1, 0.8f), 0.8f * U, true);
+		}
 		if (Pl->IsAiming())
 		{
 			const float CX = W * 0.5f, CY = H * 0.5f;

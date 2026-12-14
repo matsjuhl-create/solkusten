@@ -9,7 +9,9 @@
 class UStaticMeshComponent;
 
 UENUM()
-enum class ESKPedState : uint8 { Walk, Idle, Flee, Down, Dizzy, Clerk, Duck };
+enum class ESKPedState : uint8 { Walk, Idle, Flee, Down, Dizzy, Clerk, Duck, Cop };
+
+class ASKCar;
 
 UCLASS()
 class SOLKUSTEN_API ASKPed : public ACharacter
@@ -31,6 +33,10 @@ public:
 	void Scare(const FVector& From);
 	bool IsDown() const { return State == ESKPedState::Down; }
 	bool IsClerk() const { return State == ESKPedState::Clerk || State == ESKPedState::Duck; }
+	// Polis till fots: kliver ur polisbilen och springer efter spelaren
+	void MakeCop(ASKCar* FromCar);
+	bool IsCop() const { return bIsCop; }
+	bool IsInjured() const { return !bDead && Health < 60.f; }
 	float GetDownTime() const { return State == ESKPedState::Down ? StateTime : 0.f; }
 
 private:
@@ -48,6 +54,11 @@ private:
 	float ClerkYaw = 0.f;
 	FVector MeshOffset = FVector(0, 0, -96.f);
 	float Health = 100.f;
+	bool bIsCop = false;
+	TWeakObjectPtr<ASKCar> CopCar;
+	float ShootTimer = 2.f;
+	float MoanTimer = 0.f;
+	void TickCop(float Dt);
 	bool bDead = false;
 	bool bWasClerk = false;
 	void TakeHit(float Damage);

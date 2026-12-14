@@ -1,4 +1,5 @@
 ﻿#include "SKGameMode.h"
+#include "SKDriver.h"
 #include "SKCity.h"
 #include "SKCar.h"
 #include "SKPed.h"
@@ -171,7 +172,7 @@ void ASKGameMode::SpawnWorld()
 		else Clerks.Add(nullptr);
 	}
 
-	Toast(TEXT("Välkommen till Palmviken, Bill! Du har Standard-pistolen och en automatkarbin – Q tar fram dem. J = rånjobb, E = bil."), 8.f);
+	Toast(TEXT("Välkommen till Palmviken, Kaj! Du har Standard-pistolen, en automatkarbin och 5 handgranater. Håll Tab för vapenhjulet, G kastar granat, K byter kläder."), 8.f);
 
 	// Bakgrundsmusik och stadsljud
 	if (USoundBase* M = SKAudio::Get(TEXT("MUS_Palmviken"))) Music = UGameplayStatics::SpawnSound2D(this, M, 0.22f);
@@ -195,6 +196,12 @@ void ASKGameMode::Tick(float DeltaSeconds)
 	TickBigHeist(DeltaSeconds);
 	TickWanted(DeltaSeconds);
 	TickAudio(DeltaSeconds);
+	DriverTimer -= DeltaSeconds;
+	if (DriverTimer <= 0.f)
+	{
+		DriverTimer = 0.5f;
+		TickDrivers();
+	}
 	RecycleTimer -= DeltaSeconds;
 	if (RecycleTimer <= 0.f)
 	{
@@ -339,7 +346,14 @@ void ASKGameMode::TickWanted(float Dt)
 	// Gripen: polisen står intill och du står still eller går
 	const ASKCar* MyCar = Cast<ASKCar>(Me);
 	const float MySpeed = MyCar ? FMath::Abs(MyCar->GetSpeed()) : Me->GetVelocity().Size2D();
-	if (Nearest < 650.f && MySpeed < (MyCar ? 250.f : 700.f)) BustedTime += Dt;
+	// Poliser till fots som står bredvid dig griper dig
+	float NearestCop = 1e9f;
+	for (TActorIterator<ASKPed> It(GetWorld()); It; ++It)
+	{
+		if (It->IsCop() && !It->IsDown()) NearestCop = FMath::Min(NearestCop, FVector::Dist2D(It->GetActorLocation(), P));
+	}
+	if (!MyCar && NearestCop < 190.f) BustedTime += Dt * 1.4f;
+	else if (Nearest < 650.f && MySpeed < (MyCar ? 250.f : 700.f)) BustedTime += Dt;
 	else BustedTime = FMath::Max(0.f, BustedTime - Dt);
 	if (BustedTime > 2.5f)
 	{
@@ -358,6 +372,7 @@ void ASKGameMode::TickWanted(float Dt)
 		}
 		for (ASKCar* C : Police) if (C && C->GetMode() != ESKCarMode::Player) C->Destroy();
 		Police.Reset();
+		for (TActorIterator<ASKPed> It(GetWorld()); It; ++It) if (It->IsCop()) It->Destroy();
 	}
 }
 
@@ -550,6 +565,7 @@ bool ASKGameMode::TryShopInteract(ASKPlayer* Player)
 			if (O.Kind == 2) bHasSMG = true;
 			else if (O.Kind == 3) bHasShotgun = true;
 			else if (O.Kind == 4) bHasRifle = true;
+			else if (O.Kind == 6) Grenades += 5;
 			else ++PistolLevel;
 			SKAudio::Play2D(this, TEXT("SFX_Cash"), 0.6f);
 			Toast(FString::Printf(TEXT("Du köpte %s! Q byter vapen, höger mus siktar, vänster skjuter."), O.Name), 6.f);
@@ -568,6 +584,7 @@ bool ASKGameMode::NextGunOffer(FSKGunOffer& Out) const
 	if (!bHasShotgun) { Out = { TEXT("hagelgeväret"), 4200, 3 }; return true; }
 	if (!bHasRifle) { Out = { TEXT("automatkarbinen"), 5500, 4 }; return true; }
 	if (PistolLevel < 3) { Out = { TEXT("pistolen Tung"), 3200, 1 }; return true; }
+	if (Grenades < 20) { Out = { TEXT("5 handgranater"), 1000, 6 }; return true; }
 	return false;
 }
 
@@ -759,7 +776,7 @@ void ASKGameMode::TickBigHeist(float Dt)
 			else
 			{
 				Money += Loot + 20000;
-				Toast(FString::Printf(TEXT("STORKUPPEN KLAR! Du fick %d kr + 20000 kr i bonus. Snyggt, Bill!"), Loot), 9.f);
+				Toast(FString::Printf(TEXT("STORKUPPEN KLAR! Du fick %d kr + 20000 kr i bonus. Snyggt, Kaj!"), Loot), 9.f);
 				Loot = 0;
 				HeistStage = 0;
 				SKAudio::Play2D(this, TEXT("SFX_Cash"), 1.f);
@@ -782,4 +799,73 @@ bool ASKGameMode::GetObjective(FString& Text, FVector& Where) const
 	case 4: Text = TEXT("Storkuppen 4/4: Fly hem till villan i flyktbilen"); Where = (APawn*)UGameplayStatics::GetPlayerPawn(this, 0) == HeistCar ? City->GetHomeCarSpot() : (HeistCar ? HeistCar->GetActorLocation() : City->GetHomeCarSpot()); return true;
 	}
 	return false;
+}
+
+// ---------------------------------------------------------------- poliser och förare
+
+ASKPed* ASKGameMode::SpawnCop(ASKCar* FromCar, int32 Side)
+{
+	if (!FromCar) return nullptr;
+	const FVector At = FromCar->GetDoorStandPoint(Side) + FVector(0, 0, 100.f);
+	ASKPed* Cop = SpawnPed(At, false, FromCar->GetActorRotation().Yaw + Side * 90.f);
+	if (Cop) Cop->MakeCop(FromCar);
+	return Cop;
+}
+
+void ASKGameMode::TickDrivers()
+{
+	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (!Me) return;
+	// Ett litet gäng förare (4 vanliga, 2 poliser) som flyttas till bilarna närmast spelaren
+	if (Drivers.Num() == 0)
+	{
+		for (int32 k = 0; k < 6; ++k)
+		{
+			FActorSpawnParameters SP;
+			SP.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+			if (ASKDriver* D = GetWorld()->SpawnActor<ASKDriver>(ASKDriver::StaticClass(), Me->GetActorLocation() - FVector(0, 0, 5000.f), FRotator::ZeroRotator, SP))
+			{
+				D->Init(9100 + k * 37, k >= 4);
+				Drivers.Add(D);
+			}
+		}
+	}
+	const FVector P = Me->GetActorLocation();
+	TArray<ASKCar*> Civil, Cops;
+	for (TActorIterator<ASKCar> It(GetWorld()); It; ++It)
+	{
+		ASKCar* C = *It;
+		if (C == Me || C->IsWrecked() || C->GetDriver()) continue;
+		if (FVector::Dist2D(C->GetActorLocation(), P) > 6000.f) continue;
+		if (C->GetMode() == ESKCarMode::Police && !C->CopsAreOut()) Cops.Add(C);
+		else if (C->GetMode() == ESKCarMode::Traffic && C->HasAIDriver()) Civil.Add(C);
+	}
+	auto ByDist = [&P](const ASKCar& A, const ASKCar& B) { return FVector::DistSquared(A.GetActorLocation(), P) < FVector::DistSquared(B.GetActorLocation(), P); };
+	Civil.Sort(ByDist);
+	Cops.Sort(ByDist);
+	// Behåll förare som redan sitter i en bil som fortfarande är aktuell
+	TSet<ASKCar*> WantCars;
+	for (int32 k = 0; k < FMath::Min(4, Civil.Num()); ++k) WantCars.Add(Civil[k]);
+	for (int32 k = 0; k < FMath::Min(2, Cops.Num()); ++k) WantCars.Add(Cops[k]);
+	TSet<ASKCar*> Taken;
+	for (ASKDriver* D : Drivers)
+	{
+		if (!D) continue;
+		ASKCar* C = D->GetCar();
+		if (C && WantCars.Contains(C) && !Taken.Contains(C)) Taken.Add(C);
+		else if (C) D->Release();
+	}
+	for (ASKDriver* D : Drivers)
+	{
+		if (!D || D->GetCar()) continue;
+		for (ASKCar* C : (D->IsPolice() ? Cops : Civil))
+		{
+			if (WantCars.Contains(C) && !Taken.Contains(C))
+			{
+				D->SeatIn(C);
+				Taken.Add(C);
+				break;
+			}
+		}
+	}
 }

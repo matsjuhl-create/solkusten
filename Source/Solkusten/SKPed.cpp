@@ -3,6 +3,10 @@
 #include "SKMat.h"
 #include "SKGameMode.h"
 #include "SKCrowd.h"
+#include "SKAudio.h"
+#include "SKCar.h"
+#include "SKPlayer.h"
+#include "Kismet/GameplayStatics.h"
 #include "AIController.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -125,6 +129,7 @@ void ASKPed::PickWalkTarget()
 void ASKPed::Scare(const FVector& From)
 {
 	if (State == ESKPedState::Down || IsClerk()) return;
+	if (bIsCop) { State = ESKPedState::Cop; StateTime = 0.f; return; }   // poliser flyr inte
 	State = ESKPedState::Flee;
 	StateTime = 0.f;
 	FleeFrom = From;
@@ -197,6 +202,17 @@ void ASKPed::Tick(float DeltaSeconds)
 	{
 	case ESKPedState::Walk:
 	{
+		// Skadade haltar fram långsamt och stannar ofta
+		if (IsInjured())
+		{
+			GetCharacterMovement()->MaxWalkSpeed = WalkSpeed * (0.35f + 0.2f * FMath::Abs(FMath::Sin(StateTime * 3.f)));
+			MoanTimer -= DeltaSeconds;
+			if (MoanTimer <= 0.f)
+			{
+				MoanTimer = FMath::FRandRange(4.f, 9.f);
+				SKAudio::PlayAt(this, TEXT("SFX_Groan"), P, 0.6f, FMath::FRandRange(0.85f, 1.1f), 1500.f);
+			}
+		}
 		FVector To = Target - P; To.Z = 0.f;
 		if (To.Size() < 80.f)
 		{
@@ -238,7 +254,19 @@ void ASKPed::Tick(float DeltaSeconds)
 			if (bWasClerk && StateTime > 60.f) { bDead = false; Health = 100.f; GetUp(); }
 			else if (!bWasClerk && StateTime > 30.f) Destroy();
 		}
-		else if (StateTime > 5.5f) GetUp();
+		else if (StateTime > (Health < 35.f ? 18.f : 5.5f))
+		{
+			GetUp();   // svårt skadade ligger kvar längre
+		}
+		else if (Health < 35.f)
+		{
+			MoanTimer -= GetWorld()->GetDeltaSeconds();
+			if (MoanTimer <= 0.f)
+			{
+				MoanTimer = FMath::FRandRange(3.f, 6.f);
+				SKAudio::PlayAt(this, TEXT("SFX_Groan"), P, 0.7f, FMath::FRandRange(0.8f, 1.0f), 1500.f);
+			}
+		}
 		break;
 	case ESKPedState::Dizzy:
 	{
@@ -258,6 +286,9 @@ void ASKPed::Tick(float DeltaSeconds)
 	case ESKPedState::Clerk:
 		SetActorRotation(FRotator(0, ClerkYaw, 0));
 		break;
+	case ESKPedState::Cop:
+		TickCop(DeltaSeconds);
+		break;
 	case ESKPedState::Duck:
 	{
 		// Kassören hukar sig bakom disken
@@ -270,5 +301,80 @@ void ASKPed::Tick(float DeltaSeconds)
 		}
 		break;
 	}
+	}
+}
+
+// ---------------------------------------------------------------- polis till fots
+
+void ASKPed::MakeCop(ASKCar* FromCar)
+{
+	bIsCop = true;
+	CopCar = FromCar;
+	// Polisen är alltid en man i uniform med mössa
+	if (Look)
+	{
+		TArray<USkeletalMeshComponent*> Comps;
+		Look->GetComponents(Comps);
+		bool bFemale = false;
+		for (USkeletalMeshComponent* C : Comps)
+		{
+			if (C->GetSkinnedAsset() && C->GetSkinnedAsset()->GetName().StartsWith(TEXT("f_"))) bFemale = true;
+		}
+		if (bFemale)
+		{
+			Look->Destroy();
+			Look = SKCrowd::Dress(this, FMath::Rand(), true);
+		}
+	}
+	if (Look) SKCrowd::ApplyOutfit(Look, SKCrowd::PoliceUniform(), GetMesh());
+	State = ESKPedState::Cop;
+	StateTime = 0.f;
+	GetCharacterMovement()->MaxWalkSpeed = 470.f;
+	ShootTimer = FMath::FRandRange(1.5f, 2.5f);
+}
+
+void ASKPed::TickCop(float Dt)
+{
+	ASKGameMode* GM = SKGetGameMode(this);
+	APawn* Me = UGameplayStatics::GetPlayerPawn(this, 0);
+	ASKCar* Home = CopCar.Get();
+	const FVector P = GetActorLocation();
+	if (!GM || !Me) return;
+
+	if (GM->GetWanted() <= 0 || (Home && Home->GetMode() == ESKCarMode::Police && !Home->CopsAreOut()))
+	{
+		// Tillbaka till bilen och åk iväg
+		GetCharacterMovement()->MaxWalkSpeed = 220.f;
+		if (!Home || FVector::Dist2D(P, Home->GetActorLocation()) < 260.f || StateTime > 25.f) { Destroy(); return; }
+		AddMovementInput((Home->GetActorLocation() - P).GetSafeNormal2D(), 1.f);
+		return;
+	}
+
+	FVector Goal = Me->GetActorLocation();
+	const float Dist = FVector::Dist2D(Goal, P);
+	FVector Dir = (Goal - P).GetSafeNormal2D();
+	if (Dist > 140.f) AddMovementInput(Dir, 1.f);
+	else SetActorRotation(FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+	GetCharacterMovement()->MaxWalkSpeed = Dist > 900.f ? 520.f : 400.f;
+
+	// Vid tre stjärnor eller fler skjuter polisen
+	ShootTimer -= Dt;
+	if (GM->GetWanted() >= 3 && ShootTimer <= 0.f && Dist < 2500.f && Dist > 250.f)
+	{
+		ShootTimer = FMath::FRandRange(1.4f, 2.4f);
+		FHitResult H;
+		FCollisionQueryParams Q(SCENE_QUERY_STAT(CopShot), false, this);
+		const FVector Eye = P + FVector(0, 0, 60.f);
+		const bool bBlocked = GetWorld()->LineTraceSingleByChannel(H, Eye, Goal, ECC_Visibility, Q) && H.GetActor() != Me;
+		if (!bBlocked)
+		{
+			SetActorRotation(FRotator(0.f, Dir.Rotation().Yaw, 0.f));
+			SKAudio::PlayAt(this, TEXT("SFX_Shot"), P, 0.9f, FMath::FRandRange(0.95f, 1.05f), 7000.f);
+			if (FMath::FRand() < 0.35f)
+			{
+				if (ASKPlayer* Pl = Cast<ASKPlayer>(Me)) Pl->TakeShot(8.f);
+				else if (ASKCar* C = Cast<ASKCar>(Me)) C->ApplyImpact(Goal, Dir, 60.f);
+			}
+		}
 	}
 }

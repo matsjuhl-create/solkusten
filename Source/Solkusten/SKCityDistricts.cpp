@@ -260,14 +260,19 @@ void ASKCity::BuildTree(const FVector& At, float Scale)
 		const FVector Dir = FRotator(Rand.FRandRange(25.f, 40.f), b * 120.f + Rand.FRandRange(-20.f, 20.f), 0.f).RotateVector(FVector::UpVector);
 		AddInst(Trunks, At + FVector(0, 0, H) + Dir * 80.f * Scale, FVector(12.f, 12.f, 170.f) * Scale, FRotationMatrix::MakeFromZ(Dir).Rotator());
 	}
-	const int32 N = Rand.RandRange(8, 12);
+	// Kronan: många lövkort i olika vinklar i en rundad form, som riktiga lövträd i spel
+	const int32 N = Rand.RandRange(26, 34);
+	const FVector Ctr = At + FVector(0, 0, H + 170.f * Scale);
+	const FVector Rad = FVector(230.f, 230.f, 180.f) * Scale * Rand.FRandRange(0.85f, 1.15f);
 	for (int32 k = 0; k < N; ++k)
 	{
-		const float A = Rand.FRandRange(0.f, 2.f * PI);
-		const float Rr = Rand.FRandRange(0.f, 150.f);
-		const FVector Off(FMath::Cos(A) * Rr, FMath::Sin(A) * Rr, H + Rand.FRandRange(60.f, 300.f) - Rr * 0.4f);
-		const float R = Rand.FRandRange(130.f, 220.f) * Scale;
-		AddInst(TreeCrowns, At + Off * Scale, FVector(R, R, R * Rand.FRandRange(0.7f, 0.95f)), FRotator(Rand.FRandRange(-20.f, 20.f), Rand.FRandRange(0.f, 360.f), 0));
+		// Punkt i en ellipsoid, mest mot ytan så kronan ser tät ut utifrån
+		const FVector U = Rand.VRand();
+		const float D = FMath::Pow(Rand.FRandRange(0.35f, 1.f), 0.5f);
+		const FVector P = Ctr + U * Rad * D;
+		const float Sz = Rand.FRandRange(140.f, 200.f) * Scale;
+		const FRotator R(Rand.FRandRange(-75.f, 75.f), Rand.FRandRange(0.f, 360.f), Rand.FRandRange(-40.f, 40.f));
+		AddInst(TreeCrowns, P, FVector(Sz, Sz, 100.f), R);
 	}
 }
 

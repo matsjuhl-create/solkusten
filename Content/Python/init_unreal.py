@@ -348,7 +348,7 @@ return lerp(1.0, 1.45, patch) * (1 - crack);
 
 
 AUDIO = "/Game/Solkusten/Audio"
-LOOPING = ("SFX_Engine", "SFX_Siren", "SFX_Alarm", "SFX_City", "SFX_Waves", "SFX_Skid", "MUS_Palmviken", "MUS_Radio2", "MUS_Radio3")
+LOOPING = ("SFX_Fire", "SFX_Engine", "SFX_Siren", "SFX_Alarm", "SFX_City", "SFX_Waves", "SFX_Skid", "MUS_Palmviken", "MUS_Radio2", "MUS_Radio3")
 
 
 def import_audio():
@@ -487,6 +487,317 @@ def make_foliage():
         pass
     _finish(mat, name)
 
+
+_CLOTH_CODE = """
+float3 p = P;
+float armD = 99;
+float armT = 99;
+float3 sh[2] = { SL.xyz, SR.xyz };
+float3 el[2] = { EL.xyz, ER.xyz };
+float3 wr[2] = { WL.xyz, WR.xyz };
+for (int i = 0; i < 2; i++)
+{
+    float3 a = sh[i]; float3 b = el[i]; float3 c = wr[i];
+    float3 ab = b - a; float3 bc = c - b;
+    float raw = dot(p - a, ab) / max(dot(ab, ab), 1);
+    if (raw > 0.0)
+    {
+        float t = saturate(raw);
+        float d = length(p - (a + ab * t));
+        if (d < armD && d < 10.0) { armD = d; armT = t; }
+        float t2 = saturate(dot(p - b, bc) / max(dot(bc, bc), 1));
+        float d2 = length(p - (b + bc * t2));
+        if (d2 < armD && d2 < 9.0) { armD = d2; armT = 1.0 + t2; }
+        float3 dir = normalize(bc);
+        float t3 = dot(p - c, dir);
+        float d3 = length(p - (c + dir * clamp(t3, 0.0, 16.0)));
+        if (t3 > 0.0 && d3 < armD && d3 < 9.0) { armD = d3; armT = 2.0 + t3 / 16.0; }
+    }
+}
+float inArm = step(armD, 9.9);
+float waist = Levels.x; float neck = Levels.y; float knee = Levels.z; float ankle = Levels2.x;
+float sleeve = Style.x; float pantsLen = Style.y; float pattern = Style.z;
+float2 nq = p.xy - NeckPos.xy;
+float hd = length(nq);
+float frontDip = saturate(dot(normalize(float3(nq, 0.001)), normalize(Front.xyz))) * 3.0;
+float collarOk = step(neck - 2.5 - frontDip, p.z) * step(p.z, neck + 7.0) * step(8.0 + frontDip, hd);
+float torso = step(waist - 3.0, p.z) * max(step(p.z, neck - 2.5 - frontDip), collarOk);
+float shirt = inArm > 0.5 ? step(armT, sleeve) : torso;
+float pb = lerp(knee + 9.0, ankle + 4.0, pantsLen);
+float pants = (1.0 - inArm) * step(pb, p.z) * step(p.z, waist + 1.0);
+float3 hp = frac(floor(p * 1.5) * 0.1031);
+hp += dot(hp, hp.yzx + 33.33);
+float grain = 0.93 + 0.07 * frac((hp.x + hp.y) * hp.z);
+float3 col = SkinCol.rgb * (0.95 + 0.05 * grain);
+float m = 0.5;
+// Händer, huvud och fötter kommer från personens egna delar
+if ((inArm > 0.5 && armT > 1.97) || p.z > neck + 1.0 || p.z < ankle + 4.0) m = 0;
+if (shirt > 0.5)
+{
+    col = ShirtCol.rgb;
+    if (pattern > 0.5 && pattern < 1.5) col = lerp(col, Shirt2Col.rgb, step(0.5, frac(p.z / 7.0)));
+    if (pattern > 1.5)
+    {
+        float3 mid = (SL.xyz + SR.xyz) * 0.5 - float3(0, 0, 16);
+        float3 f = normalize(Front.xyz);
+        float3 q = p - mid;
+        float fr = dot(q, f);
+        float sd = length(q - f * fr);
+        col = lerp(col, Shirt2Col.rgb, step(sd, 6.5) * step(0.0, fr));
+    }
+    float hem = inArm > 0.5 ? saturate(1.0 - abs(armT - sleeve) * 30.0) : saturate(1.0 - abs(p.z - (waist - 3.0)) * 1.0);
+    float collar = (1.0 - inArm) * saturate(1.0 - abs(hd - (8.0 + frontDip)) * 1.2) * step(neck - 4.0, p.z);
+    col *= (1.0 - 0.28 * max(hem, collar)) * grain;
+    m = 1;
+}
+else if (pants > 0.5)
+{
+    col = PantsCol.rgb;
+    col *= 1.0 - 0.3 * saturate(1.0 - abs(p.z - pb) * 1.0);
+    col *= 1.0 - 0.25 * saturate(1.0 - abs(p.z - (waist - 1.5)) * 0.6);
+    col *= grain;
+    m = 1;
+}
+return float4(col, m);
+"""
+
+
+def copy_body():
+    """Hel kropp (MetaHuman-mall) som kläderna sitter på – City Sample-personerna har bara händer under kläderna."""
+    dest = "/Game/Solkusten/Characters/SKM_KajBody"
+    if EAL.does_asset_exist(dest):
+        return
+    src = "/MetaHumanCharacter/Body/IdentityTemplate/SKM_Body"
+    if not EAL.does_asset_exist(src):
+        unreal.log_warning("[Solkusten] Hittar inte " + src + " (är MetaHumanCharacter-pluginet på?)")
+        return
+    EAL.duplicate_asset(src, dest)
+    EAL.save_asset(dest)
+    _log("Kopierade hel kropp till " + dest)
+
+
+def make_clothing():
+    """Kläder som läggs ovanpå kroppen: t-shirt, shorts, långbyxor och uniform.
+    Formen räknas ut från var axlar, armbågar, midja och knän sitter i kroppens viloställning."""
+    # Första versionen gick inte att kompilera (PreSkinnedPosition finns bara i hörnskuggaren)
+    for old in ("M_SK_Clothing", "M_SK_Cloth", "M_SK_Cloth2", "M_SK_Cloth3", "M_SK_Cloth4"):
+        if EAL.does_asset_exist(PATH + "/" + old):
+            EAL.delete_asset(PATH + "/" + old)
+    name = "M_SK_Cloth5"
+    mat = _new_material(name)
+    if not mat:
+        return
+    try:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+    except Exception as ex:
+        unreal.log_warning("[Solkusten] blend: %s" % ex)
+    pre = _expr(mat, unreal.MaterialExpressionPreSkinnedPosition, -1900, -400)
+    # Skickas vidare från hörnen till pixlarna
+    pos = _expr(mat, unreal.MaterialExpressionVertexInterpolator, -1700, -400)
+    _link(pre, "", pos, "")
+    names = [("SL", unreal.LinearColor(-18, 0, 145, 0)), ("SR", unreal.LinearColor(18, 0, 145, 0)),
+             ("EL", unreal.LinearColor(-40, 0, 120, 0)), ("ER", unreal.LinearColor(40, 0, 120, 0)),
+             ("WL", unreal.LinearColor(-58, 0, 98, 0)), ("WR", unreal.LinearColor(58, 0, 98, 0)),
+             ("Front", unreal.LinearColor(0, 1, 0, 0)),
+             ("NeckPos", unreal.LinearColor(0, 0, 150, 0)),
+             ("Levels", unreal.LinearColor(102, 150, 50, 0)),
+             ("Levels2", unreal.LinearColor(8, 0.7, 0, 0)),
+             ("Style", unreal.LinearColor(0.55, 0, 0, 0)),
+             ("ShirtCol", unreal.LinearColor(0.8, 0.8, 0.8, 1)),
+             ("Shirt2Col", unreal.LinearColor(0.1, 0.1, 0.1, 1)),
+             ("PantsCol", unreal.LinearColor(0.15, 0.2, 0.35, 1)),
+             ("SkinCol", unreal.LinearColor(0.45, 0.3, 0.22, 1))]
+    inputs = [("P", pos)]
+    y = -300
+    params = {}
+    for n, v in names:
+        params[n] = _vec(mat, n, v, -1600, y)
+        inputs.append((n, params[n]))
+        y += 110
+    code = _custom(mat, _CLOTH_CODE, inputs, -1100, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    rgb = _expr(mat, unreal.MaterialExpressionComponentMask, -800, -100, r=True, g=True, b=True, a=False)
+    _link(code, "", rgb, "")
+    alpha = _expr(mat, unreal.MaterialExpressionComponentMask, -800, 100, r=False, g=False, b=False, a=True)
+    _link(code, "", alpha, "")
+    MEL.connect_material_property(rgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(alpha, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+    # Tyg är matt, hud lite blankare (alfa 1 = tyg, 0.5 = hud)
+    cloth = _expr(mat, unreal.MaterialExpressionLinearInterpolate, -500, 200)
+    _link(_const(mat, -0.5, -700, 150), "", cloth, "A")
+    _link(_const(mat, 1.5, -700, 250), "", cloth, "B")
+    _link(alpha, "", cloth, "Alpha")
+    rough = _expr(mat, unreal.MaterialExpressionClamp, -350, 200, min_default=0.45, max_default=0.88)
+    _link(cloth, "", rough, "")
+    MEL.connect_material_property(rough, "", unreal.MaterialProperty.MP_ROUGHNESS)
+    # Tyget sitter en bit utanför huden, så det får tjocklek
+    inflate = _expr(mat, unreal.MaterialExpressionComponentMask, -1100, 400, r=False, g=True, b=False, a=False)
+    _link(params["Levels2"], "", inflate, "")
+    nrm = _expr(mat, unreal.MaterialExpressionVertexNormalWS, -1100, 550)
+    off = _op(mat, unreal.MaterialExpressionMultiply, nrm, inflate, -800, 450)
+    # Hela skalet blåses upp lite; delarna utan kläder klipps ändå bort
+    MEL.connect_material_property(off, "", unreal.MaterialProperty.MP_WORLD_POSITION_OFFSET)
+    _finish(mat, name)
+
+
+TEX = "/Game/Solkusten/Textures"
+
+
+def import_textures():
+    """Importerar bladbilderna (med genomskinlighet) från mappen RawTextures."""
+    import os
+    raw = os.path.join(unreal.Paths.project_dir(), "RawTextures")
+    if not os.path.isdir(raw):
+        return
+    tasks = []
+    for fn in sorted(os.listdir(raw)):
+        if not fn.lower().endswith(".png"):
+            continue
+        if EAL.does_asset_exist(TEX + "/" + fn[:-4]):
+            continue
+        t = unreal.AssetImportTask()
+        t.set_editor_property("filename", os.path.join(raw, fn))
+        t.set_editor_property("destination_path", TEX)
+        t.set_editor_property("automated", True)
+        t.set_editor_property("save", True)
+        t.set_editor_property("replace_existing", True)
+        tasks.append(t)
+    if not tasks:
+        return
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks(tasks)
+    _log("Importerade %d bilder" % len(tasks))
+
+
+def make_leaf_card():
+    """Lövkort: en platt yta med en bild av många blad. Genomskinligt mellan bladen och ljus som lyser igenom."""
+    name = "M_SK_LeafCard"
+    mat = _new_material(name)
+    if not mat:
+        return
+    try:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided", True)
+        mat.set_editor_property("shading_model", unreal.MaterialShadingModel.MSM_TWO_SIDED_FOLIAGE)
+    except Exception as ex:
+        unreal.log_warning("[Solkusten] leafcard: %s" % ex)
+    tex = unreal.load_asset(TEX + "/T_SK_LeafCluster")
+    smp = _expr(mat, unreal.MaterialExpressionTextureSampleParameter2D, -900, 0, parameter_name="Tex")
+    if tex:
+        smp.set_editor_property("texture", tex)
+    tint = _vec(mat, "Tint", unreal.LinearColor(1, 1, 1, 1), -900, -250)
+    col = _op(mat, unreal.MaterialExpressionMultiply, smp, tint, -600, -100)
+    # Lite variation mellan träden
+    noise = _expr(mat, unreal.MaterialExpressionNoise, -900, 300, scale=0.004, levels=2, output_min=0.75, output_max=1.15)
+    col2 = _op(mat, unreal.MaterialExpressionMultiply, col, noise, -400, -100)
+    MEL.connect_material_property(col2, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(smp, "A", unreal.MaterialProperty.MP_OPACITY_MASK)
+    MEL.connect_material_property(_const(mat, 0.6, -400, 100), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    sss = _op(mat, unreal.MaterialExpressionMultiply, col2, _const(mat, 0.6, -600, 300), -300, 250)
+    try:
+        MEL.connect_material_property(sss, "", unreal.MaterialProperty.MP_SUBSURFACE_COLOR)
+    except Exception:
+        pass
+    _finish(mat, name)
+
+
+def make_fade():
+    """Genomskinligt material för rök, damm och eldklot (opacitet och glöd styrs från spelet)."""
+    name = "M_SK_Fade"
+    mat = _new_material(name)
+    if not mat:
+        return
+    try:
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    except Exception as ex:
+        unreal.log_warning("[Solkusten] fade: %s" % ex)
+    col = _vec(mat, "Color", unreal.LinearColor(0.5, 0.5, 0.5, 1), -900, -200)
+    op = _scalar(mat, "Opacity", 0.5, -900, 100)
+    glow = _scalar(mat, "Glow", 0.0, -900, 250)
+    # Mjuk kant: genomskinligare där ytan lutar bort från kameran
+    fres = _expr(mat, unreal.MaterialExpressionFresnel, -900, 400)
+    inv = _one(mat, unreal.MaterialExpressionOneMinus, fres, -700, 400)
+    soft = _op(mat, unreal.MaterialExpressionMultiply, op, inv, -500, 200)
+    MEL.connect_material_property(col, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(soft, "", unreal.MaterialProperty.MP_OPACITY)
+    em = _op(mat, unreal.MaterialExpressionMultiply, col, glow, -500, 0)
+    MEL.connect_material_property(em, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+    _finish(mat, name)
+
+
+_DECAL_CODE = """
+float2 uv = UV - 0.5;
+float r = length(uv) * 2.0;
+float a = atan2(uv.y, uv.x);
+float3 h3 = frac(float3(floor(a * 1.9 + 7.0), floor(r * 6.0), Seed) * 0.1031);
+h3 += dot(h3, h3.yzx + 33.33);
+float rnd = frac((h3.x + h3.y) * h3.z);
+float k = Kind;
+float3 col = float3(0, 0, 0);
+float op = 0;
+if (k < 0.5)
+{
+    // Kulhål i vägg: mörkt hål och små sprickor runt
+    float hole = smoothstep(0.22, 0.12, r + 0.05 * sin(a * 7.0 + Seed));
+    float spokes = pow(saturate(1.0 - abs(frac(a * 1.27 + Seed * 0.3) - 0.5) * 18.0), 3.0) * smoothstep(0.9, 0.2, r);
+    col = lerp(float3(0.12, 0.11, 0.1), float3(0.02, 0.02, 0.02), hole);
+    op = saturate(hole + spokes * 0.7 + smoothstep(0.45, 0.2, r) * 0.25);
+}
+else if (k < 1.5)
+{
+    // Krossat fönster: spindelnät av sprickor och ett hål i mitten
+    float2 c = uv - float2(0.08 * sin(Seed), 0.06 * cos(Seed * 1.7));
+    float rr = length(c) * 2.0;
+    float aa = atan2(c.y, c.x);
+    float spokes = pow(saturate(1.0 - abs(frac(aa * 1.9 + Seed * 0.13) - 0.5) * 30.0), 2.0);
+    float rings = pow(saturate(1.0 - abs(frac(rr * 4.0 + rnd * 0.3) - 0.5) * 22.0), 2.0) * step(0.15, rr);
+    float hole = step(rr + 0.12 * sin(aa * 5.0 + Seed) + 0.08 * sin(aa * 11.0), 0.5);
+    col = lerp(float3(0.85, 0.9, 0.95), float3(0.01, 0.012, 0.015), hole);
+    op = saturate(hole + (spokes + rings) * 0.9);
+    op *= step(abs(uv.x), 0.49) * step(abs(uv.y), 0.49);
+}
+else if (k < 2.5)
+{
+    // Brännmärke efter explosion
+    float n = 0.75 + 0.25 * sin(a * 9.0 + Seed) * sin(a * 4.0 - Seed);
+    float burn = smoothstep(1.0, 0.1, r / n);
+    col = float3(0.02, 0.018, 0.015);
+    op = burn * 0.9;
+}
+else
+{
+    // Sprickor i väggen efter en krock
+    float spokes = pow(saturate(1.0 - abs(frac(a * 1.1 + Seed * 0.21 + r * 0.25) - 0.5) * 14.0), 2.0) * smoothstep(1.0, 0.1, r);
+    float dent = smoothstep(0.5, 0.0, r);
+    col = float3(0.07, 0.065, 0.06);
+    op = saturate(spokes + dent * 0.45);
+}
+return float4(col, op);
+"""
+
+
+def make_decal():
+    """Märken som läggs på ytor: kulhål, krossade fönster, brännmärken och sprickor."""
+    name = "M_SK_Decal"
+    mat = _new_material(name)
+    if not mat:
+        return
+    try:
+        mat.set_editor_property("material_domain", unreal.MaterialDomain.MD_DEFERRED_DECAL)
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_TRANSLUCENT)
+    except Exception as ex:
+        unreal.log_warning("[Solkusten] decal: %s" % ex)
+    uv = _expr(mat, unreal.MaterialExpressionTextureCoordinate, -1200, 0)
+    kind = _scalar(mat, "Kind", 0.0, -1200, 150)
+    seed = _scalar(mat, "Seed", 1.0, -1200, 300)
+    code = _custom(mat, _DECAL_CODE, [("UV", uv), ("Kind", kind), ("Seed", seed)], -800, 0, unreal.CustomMaterialOutputType.CMOT_FLOAT4)
+    rgb = _expr(mat, unreal.MaterialExpressionComponentMask, -500, -100, r=True, g=True, b=True, a=False)
+    _link(code, "", rgb, "")
+    al = _expr(mat, unreal.MaterialExpressionComponentMask, -500, 100, r=False, g=False, b=False, a=True)
+    _link(code, "", al, "")
+    MEL.connect_material_property(rgb, "", unreal.MaterialProperty.MP_BASE_COLOR)
+    MEL.connect_material_property(al, "", unreal.MaterialProperty.MP_OPACITY)
+    MEL.connect_material_property(_const(mat, 0.6, -500, 250), "", unreal.MaterialProperty.MP_ROUGHNESS)
+    _finish(mat, name)
+
 def make_map():
     """En tom bana – spelet bygger hela staden med kod när det startar."""
     path = "/Game/Maps/Palmviken"
@@ -505,7 +816,7 @@ for old in ("M_SK_Building", "M_SK_Paving", "M_SK_Asphalt"):
     if EAL.does_asset_exist(PATH + "/" + old):
         EAL.delete_asset(PATH + "/" + old)
 
-for maker in (make_surface, make_glow, make_ground, make_facade, make_building, make_paving, make_asphalt, make_ocean, make_foliage, import_audio, make_map, prewarm_assets):
+for maker in (make_surface, make_glow, make_ground, make_facade, make_building, make_paving, make_asphalt, make_ocean, make_foliage, copy_body, make_clothing, import_textures, make_leaf_card, make_fade, make_decal, import_audio, make_map, prewarm_assets):
     try:
         maker()
     except Exception as e:

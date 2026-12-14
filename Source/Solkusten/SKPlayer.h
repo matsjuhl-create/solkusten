@@ -34,6 +34,7 @@ public:
 	void BeginEnterCar(ASKCar* Car);
 	void BeginExitCar(ASKCar* Car);
 	void GetHitByCar(const FVector& Impulse);
+	void TakeShot(float Damage);   // träffad av polisens skott
 	void PlaceAt(const FVector& Where, float NewYaw);
 
 	ESKPlayerState GetState() const { return State; }
@@ -41,6 +42,10 @@ public:
 	ASKCar* FindNearbyCar(float Range) const;
 	bool IsWeaponOut() const { return bWeaponOut; }
 	int32 GetWeapon() const { return Weapon; }
+	// Vapenhjulet (håll Tab): 0 händer, 1 pistol, 2 kulsprutepistol, 3 hagelgevär, 4 automatkarbin, 5 handgranat
+	bool IsWheelOpen() const { return bWheelOpen; }
+	int32 GetWheelSelection() const { return WheelSel; }
+	bool HasSlot(int32 Slot) const { return OwnsSlot(Slot); }
 	bool IsAiming() const { return bAiming; }
 	bool IsRobbing() const { return bRobHeld; }
 	float GetHealth() const { return Health; }
@@ -58,6 +63,14 @@ public:
 	UPROPERTY() TArray<TObjectPtr<UProceduralMeshComponent>> PistolSlides;   // ... och mantel som rör sig vid skott
 	TArray<SKGun::FPistolInfo> PistolInfos;
 	float SlideKick = 0.f;
+	float FaceCamTime = 0.f;
+	int32 OutfitIndex = 0;
+	bool bWheelOpen = false;
+	FVector2D WheelDir = FVector2D::ZeroVector;
+	int32 WheelSel = 0;
+	float ThrowTime = -1.f;
+	bool bThrown = false;
+	UPROPERTY() TObjectPtr<UStaticMeshComponent> HandGrenade;   // vänd kroppen mot kameran en kort stund efter ett skott
 
 private:
 	void OnMove(const FInputActionValue& V);
@@ -72,6 +85,13 @@ private:
 	void OnRobDone(const FInputActionValue& V);
 	void OnPhone(const FInputActionValue& V);
 	void OnFire(const FInputActionValue& V);
+	void OnOutfit(const FInputActionValue& V);
+	void OnGrenade(const FInputActionValue& V);
+	void OnWheelOpen(const FInputActionValue& V);
+	void OnWheelClose(const FInputActionValue& V);
+	void StartThrow();
+	void ReleaseGrenade();
+	bool OwnsSlot(int32 Slot) const;
 	void OnFireHeld(const FInputActionValue& V);
 	void Shoot();
 	void Punch();
@@ -100,7 +120,12 @@ private:
 	int32 Weapon = 0;          // 0 inget, 1 pistol, 2 kulsprutepistol, 3 hagelgevär, 4 automatkarbin
 	int32 PunchCombo = 0;
 	float PunchHitIn = -1.f;
-	float KickTime = -1.f;          // >= 0 medan Bill sparkar
+	float KickTime = -1.f;          // >= 0 medan Kaj sparkar
+	float PunchTime = -1.f;         // >= 0 medan ett slag pågår
+	int32 PunchSide = 0;            // 0 vänster rak, 1 höger kraftslag
+	float GuardTime = 0.f;          // händerna uppe i garden efter slag
+	void GripHand(USKPoseMesh* M, bool bRight, const FVector& FingerDir, const FVector& PalmDir, float Curl, float IndexCurl);
+	void TwistBone(USKPoseMesh* M, const TCHAR* Bone, const FVector& Axis, float Degrees);
 	bool bKickHit = false;
 	double LastPunchAt = -10.0;
 	float AimAlpha = 0.f;           // 0 = vapnet sänkt framför kroppen, 1 = siktar
