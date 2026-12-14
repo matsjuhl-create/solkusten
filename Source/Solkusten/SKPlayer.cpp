@@ -271,8 +271,9 @@ void ASKPlayer::OnWeapon(const FInputActionValue& V)
 	}
 	bWeaponOut = Weapon != 0;
 	ShowWeapon();
-	static const TCHAR* Names[] = { TEXT("Händerna"), TEXT("Pistol 19"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär"), TEXT("Automatkarbin") };
-	GM->Toast(Names[Weapon], 1.2f);
+	static const TCHAR* Names[] = { TEXT("Händerna"), TEXT("Pistol"), TEXT("Kulsprutepistol"), TEXT("Hagelgevär"), TEXT("Automatkarbin") };
+	static const TCHAR* PistolNames[] = { TEXT("Pistol 19"), TEXT("Standard-pistol"), TEXT("Tung pistol") };
+	GM->Toast(Weapon == 1 ? PistolNames[FMath::Clamp(GM->GetPistolLevel(), 1, 3) - 1] : Names[Weapon], 1.2f);
 }
 
 void ASKPlayer::ShowWeapon()

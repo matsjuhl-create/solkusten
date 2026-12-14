@@ -90,7 +90,7 @@ private:
 	int32 Wanted = 0;
 	float WantedCool = 0.f;
 	float BustedTime = 0.f;
-	int32 PistolLevel = 1;   // Pistol 19 har Bill från start
+	int32 PistolLevel = 2;   // Standard-pistolen har Bill från start
 	int32 RobShop = -1;
 	float RobProgress = 0.f;
 	int32 JobShop = -1;
