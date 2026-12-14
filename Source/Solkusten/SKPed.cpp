@@ -138,7 +138,13 @@ void ASKPed::KnockDown(const FVector& Impulse)
 	GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	GetMesh()->SetCollisionProfileName(TEXT("Ragdoll"));
 	GetMesh()->SetSimulatePhysics(true);
-	GetMesh()->AddImpulse(Impulse, NAME_None, true);
+	// Hela kroppen får samma fart så att personen flyger iväg i en båge
+	// innan den landar, istället för att bara vika sig rakt ner.
+	GetMesh()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Ignore);   // fastnar inte i bilen som träffade
+	GetMesh()->SetAllPhysicsLinearVelocity(Impulse);
+	const FVector Side = FVector::CrossProduct(Impulse.GetSafeNormal2D(), FVector::UpVector);
+	const float Spin = FMath::Clamp(Impulse.Size2D() / 120.f, 1.f, 9.f);
+	GetMesh()->SetAllPhysicsAngularVelocityInRadians(Side * -Spin + FVector(0, 0, FMath::FRandRange(-2.f, 2.f)));
 	GetCharacterMovement()->DisableMovement();
 	if (ASKGameMode* GM = SKGetGameMode(this)) GM->ScarePedsNear(GetActorLocation(), 1500.f);
 }
@@ -199,7 +205,11 @@ void ASKPed::Tick(float DeltaSeconds)
 		break;
 	}
 	case ESKPedState::Down:
-		if (StateTime > 4.5f) GetUp();
+		if (StateTime > 0.8f && StateTime - GetWorld()->GetDeltaSeconds() <= 0.8f)
+		{
+			GetMesh()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
+		}
+		if (StateTime > 5.5f) GetUp();
 		break;
 	case ESKPedState::Dizzy:
 	{

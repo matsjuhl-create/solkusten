@@ -785,8 +785,12 @@ void ASKCar::MoveWithCollision(const FVector& Delta, float Dt)
 	AActor* Other = Hit.GetActor();
 	if (ASKPed* Ped = Cast<ASKPed>(Other))
 	{
-		Ped->KnockDown(Vel * 0.8f + FVector(0, 0, 250.f));
-		Speed *= 0.92f;
+		// Personen flyger lite framåt och uppåt (mer ju fortare bilen kör) och landar sen på marken
+		const float Kmh = Vel.Size2D() * 0.036f;
+		const float Up = FMath::Clamp(180.f + Kmh * 9.f, 220.f, 650.f);
+		const FVector Away = (Vel.GetSafeNormal2D() * 0.8f + (Ped->GetActorLocation() - GetActorLocation()).GetSafeNormal2D() * 0.2f).GetSafeNormal();
+		Ped->KnockDown(Away * FMath::Max(Vel.Size2D() * 1.1f, 350.f) + FVector(0, 0, Up));
+		Speed *= 0.88f;
 		return;
 	}
 	if (ASKPlayer* P = Cast<ASKPlayer>(Other))
